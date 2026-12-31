@@ -1567,5 +1567,61 @@ button:active {
   }
 }
 
+.row-actions-inline {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.rare-pill {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: linear-gradient(135deg, #ffe27a, #f4b63f);
+  color: #5c3a09;
+  vertical-align: middle;
+}
+.stamina-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  background: #e5f7e9;
+  color: #216e3a;
+}
+.ing-pill {
+  display: inline-block;
+  margin-right: 4px;
+  margin-top: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+.ing-pill.ok {
+  background: #e5f7e9;
+  color: #216e3a;
+}
+.ing-pill.miss {
+  background: #fdecec;
+  color: #a13434;
+}
+.empty-hint {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(130, 96, 62, 0.08);
+  color: #765c47;
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+
 
 

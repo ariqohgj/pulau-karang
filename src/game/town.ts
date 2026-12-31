@@ -235,8 +235,11 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
   const crateGold = createProduceCrate(trimMat, 0xf4be37);
   crateGold.position.set(2.0, 0, 2.15);
   sariBuilding.add(sariAwning, crateRed, crateGold);
-  const sariHit = new THREE.Mesh(new THREE.BoxGeometry(5.4, 3.6, 4.8), new THREE.MeshBasicMaterial({ visible: false }));
-  sariHit.position.set(TOWN_POIS.sariShop.x, 1.7, TOWN_POIS.sariShop.z - 0.4);
+  sariBuilding.traverse((o) => {
+    o.userData = { kind: 'shop' };
+  });
+  const sariHit = new THREE.Mesh(new THREE.BoxGeometry(5.6, 5.4, 5.0), new THREE.MeshBasicMaterial({ visible: false }));
+  sariHit.position.set(TOWN_POIS.sariShop.x, 2.5, TOWN_POIS.sariShop.z - 0.5);
   sariHit.userData = { kind: 'shop' };
   group.add(sariBuilding, sariHit);
 
@@ -304,9 +307,12 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
   hoop.rotation.x = Math.PI / 2;
   hoop.position.set(-2.9, 0.52, 1.3);
   budiShop.add(forgeChimney, anvil, hay1, hayBand, barrel, hoop);
-  const budiHit = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.4, 4.6), new THREE.MeshBasicMaterial({ visible: false }));
-  budiHit.position.set(TOWN_POIS.budiShop.x, 1.6, TOWN_POIS.budiShop.z - 0.4);
-  budiHit.userData = { kind: 'npc', npcId: 'budi' };
+  budiShop.traverse((o) => {
+    o.userData = { kind: 'budi_shop' };
+  });
+  const budiHit = new THREE.Mesh(new THREE.BoxGeometry(5.4, 5.4, 5.0), new THREE.MeshBasicMaterial({ visible: false }));
+  budiHit.position.set(TOWN_POIS.budiShop.x, 2.5, TOWN_POIS.budiShop.z - 0.5);
+  budiHit.userData = { kind: 'budi_shop' };
   group.add(budiShop, budiHit);
 
   const budi = createNpcCharacter('budi', textures.shadowBlob);
@@ -379,8 +385,11 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
     cafe.add(fg);
   }
   cafe.add(cafeHut, cafeCounter, counterTop, cafeSign, umbrellaPole, umbrella, table, tableLeg);
-  const cafeHit = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.0, 4.2), new THREE.MeshBasicMaterial({ visible: false }));
-  cafeHit.position.set(-0.2, 1.4, 0.4);
+  cafeHut.traverse((o) => {
+    o.userData = { kind: 'cafe' };
+  });
+  const cafeHit = new THREE.Mesh(new THREE.BoxGeometry(5.2, 4.8, 4.6), new THREE.MeshBasicMaterial({ visible: false }));
+  cafeHit.position.set(0.1, 2.1, 0.4);
   cafeHit.userData = { kind: 'cafe' };
   cafe.add(cafeHit);
   group.add(cafe);
@@ -430,6 +439,13 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
     diveHut.add(tank);
   });
   diveHut.add(wallBuoy, board);
+  diveHut.traverse((o) => {
+    o.userData = { kind: 'maya_hut' };
+  });
+  const mayaHutHit = new THREE.Mesh(new THREE.BoxGeometry(4.8, 4.8, 4.2), new THREE.MeshBasicMaterial({ visible: false }));
+  mayaHutHit.position.set(0, 2.1, 0.2);
+  mayaHutHit.userData = { kind: 'maya_hut' };
+  diveHut.add(mayaHutHit);
   group.add(diveHut);
 
   const townPier = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.22, 4.6), trimMat);

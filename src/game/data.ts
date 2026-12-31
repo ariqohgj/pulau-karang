@@ -136,7 +136,7 @@ export const HOUSE_UPGRADES: HouseUpgradeDef[] = [
     stoneCost: 0,
     goldOreCost: 0,
     maxStamina: 100,
-    description: 'Pondok kayu hangat beratap terakota.',
+    description: 'Interior Lv.1: Kasur (tidur) & Televisi (ramalan cuaca & tren pasar).',
   },
   {
     level: 2,
@@ -146,7 +146,7 @@ export const HOUSE_UPGRADES: HouseUpgradeDef[] = [
     stoneCost: 6,
     goldOreCost: 0,
     maxStamina: 130,
-    description: 'Teras lebih lebar, kotak bunga & lampu hias. Stamina maks naik 130!',
+    description: 'Interior Lv.2: +Kulkas penyimpanan & Kamar Mandi (+45 Stamina/hari). Stamina maks 130!',
   },
   {
     level: 3,
@@ -156,7 +156,60 @@ export const HOUSE_UPGRADES: HouseUpgradeDef[] = [
     stoneCost: 8,
     goldOreCost: 4,
     maxStamina: 160,
-    description: 'Vila mewah dengan menara atap karang & lentera emas. Stamina maks 160!',
+    description: 'Interior Lv.3: +Dapur masak & Lemari Barang Berharga! Stamina maks 160!',
+  },
+];
+
+export interface CookingRecipe {
+  id: string;
+  name: string;
+  ingredients: Partial<Record<ItemId, number>>;
+  stamina: number;
+  description: string;
+}
+
+export const COOKING_RECIPES: CookingRecipe[] = [
+  {
+    id: 'jus_kelapa',
+    name: 'Es Jus Kelapa',
+    ingredients: { coconut: 1 },
+    stamina: 50,
+    description: 'Segar! +50 Stamina (bahan dari Tas/Kulkas).',
+  },
+  {
+    id: 'telur_dadar',
+    name: 'Telur Dadar Tropis',
+    ingredients: { egg: 1 },
+    stamina: 55,
+    description: 'Gurih hangat! +55 Stamina.',
+  },
+  {
+    id: 'salad_segar',
+    name: 'Salad Karang Segar',
+    ingredients: { lettuce: 1 },
+    stamina: 60,
+    description: 'Renyah menyegarkan! +60 Stamina.',
+  },
+  {
+    id: 'sup_ikan',
+    name: 'Sup Ikan Laut',
+    ingredients: { fish_reef: 1, kelp: 1 },
+    stamina: 115,
+    description: 'Hangat berkuah! +115 Stamina.',
+  },
+  {
+    id: 'smoothie_stroberi',
+    name: 'Smoothie Stroberi',
+    ingredients: { strawberry: 1, milk: 1 },
+    stamina: 135,
+    description: 'Manis & creamy! +135 Stamina.',
+  },
+  {
+    id: 'pesta_nanas',
+    name: 'Pesta Nanas Emas',
+    ingredients: { pineapple: 1, milk: 1 },
+    stamina: 160,
+    description: 'Isi penuh Stamina hingga maksimal!',
   },
 ];
 
@@ -511,6 +564,10 @@ export function createInitialSave(): SaveData {
     reefRewardClaimed: false,
     minigameBest: {},
     practiceRewardDays: {},
+    fridgeItems: createEmptyItems(),
+    cabinetItems: createEmptyItems(),
+    bathedDay: 0,
+    tomorrowWeather: 'sunny',
     totalEarnedAllTime: 0,
     totalHarvested: 0,
     fishCaught: 0,

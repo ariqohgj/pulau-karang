@@ -1,8 +1,13 @@
-# Pulau Karang — Cozy Island Farm v4 (3D Web & Android-Ready)
+# Pulau Karang — Cozy Island Farm v5 (3D Web & Android-Ready)
 
 Game bertani 3D *stylized* tropis berbasis web (**Three.js + TypeScript + Vite**) yang terinspirasi dari *Coral Island* dan *Harvest Moon: Back to Nature / SoS: FoMT*. Proyek ini sudah dilengkapi konfigurasi **Capacitor** sehingga siap di-port menjadi aplikasi **Android (APK/AAB)**.
 
-## Fitur Lengkap v4 (Kalender, Festival Interaktif, Event Warga & Ekonomi Baru!)
+## Fitur Lengkap v5 (Interior Rumah Lv.1–3 & Toko Kota Bisa Dimasuki!)
+- **Interior Rumah 3 Tingkat (`interiors.ts`):** Masuk lewat pintu rumahmu sebelum tidur atau memakai fasilitas!
+  - **Lv.1 — Pondok Pantai:** **Kasur** (tidur/ganti hari & bangun di samping kasur) + **Televisi** (prakiraan cuaca besok akurat, tren pasar besok, jadwal festival & ulang tahun).
+  - **Lv.2 — Vila Kayu Tropis:** Menambahkan **Kulkas** (simpan/ambil bahan makanan) + **Kamar Mandi / Bak Mandi** (berendam gratis 1×/hari **+45 Stamina**).
+  - **Lv.3 — Resort Karang Agung:** Menambahkan **Dapur Resort** (6 resep masak pemulih stamina memakai bahan dari **Tas + Kulkas**) + **Lemari Barang Berharga** (simpan mutiara, kristal, ikan emas & koleksi langka).
+- **Interior Toko & Bangunan Kota Karang (Masuk Dulu untuk Belanja!):** Klik pintu bangunan di Kota Karang untuk masuk ke dalam: **Toko Bibit Sari** (bibit/jual), **Bengkel & Peternakan Budi** (tungku perapian hangat, beli ternak, upgrade alat & rumah), **Kafe Kelapa** (pesan hidangan Raka), dan **Balai Selam Maya** (akuarium terumbu hidup dengan ikan berenang). Tombol toko cepat di HUD juga hanya aktif saat berada di dalam toko.
 - **Kebun & Rumah (Farm Homestead):** Lahan kebun 8×6, rumah upgradeable 3 tingkat (**Pondok Pantai → Vila Kayu Tropis → Resort Karang Agung**), kandang ternak barat (**Ayam Pulau** & **Sapi Tropis**), sumur batu, **Kotak Kirim** (bonus **+10%** harga jual saat tidur!), dermaga memancing selatan, 6 dekorasi pulau, serta **Jembatan Timur** menuju kota.
 - **Kota Karang (Town District Terpisah!):** Alun-alun cobblestone dengan **Air Mancur Karang**, **Toko Bibit Sari**, **Bengkel & Peternakan Budi**, **Balai Selam Maya** (plus dermaga & pelampung selam), **Kafe Kelapa (Raka)** untuk beli minuman/makanan pemulih stamina (**Es Jus Kelapa 40g**, **Sup Ikan Karang 75g**, **Paket Tropis Spesial 130g**), **Gerbang Gua Tambang** di utara, lampu jalan menyala saat senja/malam, dan **Jembatan Barat** kembali ke kebun.
 - **Kalender Musim 14 Hari (Klik Kartu Tanggal/Jam!):** Menampilkan grid kalender 14 hari lengkap dengan penanda **Hari Ini**, **4 Festival Musiman**, **4 Ulang Tahun Warga (hadiah 2× hati!)**, **Tren Pasar Harian**, serta progres **Event Hati Warga**.

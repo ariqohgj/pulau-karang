@@ -1,6 +1,7 @@
 import {
   ANIMAL_DEFS,
   CAFE_ITEMS,
+  COOKING_RECIPES,
   CROPS,
   CROP_ORDER,
   DECORATIONS,
@@ -21,6 +22,7 @@ import {
   LANTERN_WISHES,
   NPC_BIRTHDAYS,
   NPC_HEART_EVENTS,
+  getMarketTrendForDay,
   type HeartEventDef,
 } from '../game/events';
 import type { GameEngine } from '../game/engine';
@@ -91,6 +93,10 @@ export class HudController {
   private eventTitle = document.getElementById('event-title')!;
   private eventSubtitle = document.getElementById('event-subtitle')!;
   private eventContent = document.getElementById('event-content')!;
+  private homeModal = document.getElementById('home-modal')!;
+  private homeTitle = document.getElementById('home-title')!;
+  private homeSubtitle = document.getElementById('home-subtitle')!;
+  private homeContent = document.getElementById('home-content')!;
   private dialogModal = document.getElementById('dialog-modal')!;
   private dialogAvatar = document.getElementById('dialog-avatar')!;
   private dialogName = document.getElementById('dialog-name')!;
@@ -180,17 +186,38 @@ export class HudController {
     this.btnZoneReef.addEventListener('click', () => this.engine.enterZone('reef'));
     this.btnZoneCafe.addEventListener('click', () => this.openCafe());
     this.btnZoneExit.addEventListener('click', () => {
-      if (this.latest?.zone === 'mine' || this.latest?.zone === 'reef') this.engine.enterZone('town');
-      else this.engine.enterZone('island');
+      const z = this.latest?.zone;
+      if (
+        z === 'mine' ||
+        z === 'reef' ||
+        z === 'sari_interior' ||
+        z === 'budi_interior' ||
+        z === 'cafe_interior' ||
+        z === 'maya_interior'
+      ) {
+        this.engine.enterZone('town');
+      } else {
+        this.engine.enterZone('island');
+      }
     });
     this.btnFestival.addEventListener('click', () => this.engine.claimFestival());
 
     this.hudClockCard.addEventListener('click', () => this.openCalendar());
     document.getElementById('btn-bag')!.addEventListener('click', () => this.openBag());
-    document.getElementById('btn-shop')!.addEventListener('click', () => this.openShop('buy'));
+    document.getElementById('btn-shop')!.addEventListener('click', () => {
+      if (this.latest?.zone === 'sari_interior') this.openShop('buy');
+      else if (this.latest?.zone === 'budi_interior') this.openShop('animals');
+      else this.showToast('Masuk ke Toko Bibit Sari atau Bengkel Budi di Kota Karang dulu untuk belanja!', 'info');
+    });
     document.getElementById('btn-audio')!.addEventListener('click', () => this.engine.toggleAudio());
     document.getElementById('btn-camera')!.addEventListener('click', () => this.engine.cycleCameraAngle());
-    document.getElementById('btn-sleep-quick')!.addEventListener('click', () => this.engine.sleepToNextDay());
+    document.getElementById('btn-sleep-quick')!.addEventListener('click', () => {
+      if (this.latest?.zone === 'home_interior') this.engine.sleepToNextDay();
+      else {
+        this.engine.enterZone('home_interior');
+        this.showToast('Arahkan ke Kasur di dalam rumah untuk tidur!', 'info');
+      }
+    });
     this.actionFab.addEventListener('click', () => this.engine.triggerPrimaryAction());
 
     document.getElementById('btn-close-shop')!.addEventListener('click', () => this.closeModals());
@@ -199,6 +226,7 @@ export class HudController {
     document.getElementById('btn-close-calendar')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-close-festival')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-close-event')!.addEventListener('click', () => this.closeModals());
+    document.getElementById('btn-close-home')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-next-day')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-reset-save')!.addEventListener('click', () => {
       this.closeModals();
@@ -288,14 +316,41 @@ export class HudController {
       this.btnZoneMine.classList.add('hidden');
       this.btnZoneReef.classList.add('hidden');
       this.btnZoneCafe.classList.add('hidden');
+    } else if (snapshot.zone === 'home_interior') {
+      this.btnZoneTown.classList.add('hidden');
+      this.btnZoneMine.classList.add('hidden');
+      this.btnZoneReef.classList.add('hidden');
+      this.btnZoneCafe.classList.add('hidden');
+      this.btnZoneExit.classList.remove('hidden');
+      this.exitChipLabel.textContent = `← Kebun (Rumah Lv.${snapshot.houseLevel})`;
     } else if (snapshot.zone === 'town') {
       this.btnZoneTown.classList.add('hidden');
       this.btnZoneExit.classList.remove('hidden');
       this.exitChipLabel.textContent = '← Kebun';
       this.btnZoneMine.classList.remove('hidden');
       this.btnZoneReef.classList.remove('hidden');
-      this.btnZoneCafe.classList.remove('hidden');
+      this.btnZoneCafe.classList.add('hidden');
       this.reefChipLabel.textContent = `Selam ${snapshot.reefHealthPct}%`;
+    } else if (
+      snapshot.zone === 'sari_interior' ||
+      snapshot.zone === 'budi_interior' ||
+      snapshot.zone === 'cafe_interior' ||
+      snapshot.zone === 'maya_interior'
+    ) {
+      this.btnZoneTown.classList.add('hidden');
+      this.btnZoneMine.classList.add('hidden');
+      this.btnZoneReef.classList.add('hidden');
+      this.btnZoneCafe.classList.add('hidden');
+      this.btnZoneExit.classList.remove('hidden');
+      const roomLabel =
+        snapshot.zone === 'sari_interior'
+          ? 'Toko Sari'
+          : snapshot.zone === 'budi_interior'
+            ? 'Bengkel Budi'
+            : snapshot.zone === 'cafe_interior'
+              ? 'Kafe Kelapa'
+              : 'Balai Selam';
+      this.exitChipLabel.textContent = `← Kota (${roomLabel})`;
     } else if (snapshot.zone === 'mine') {
       this.btnZoneTown.classList.add('hidden');
       this.btnZoneMine.classList.add('hidden');
@@ -739,17 +794,38 @@ export class HudController {
     this.dialogText.innerHTML = `${badge}${greeting}<div style="font-size:0.76rem;color:#8a6d52;margin-top:6px;">Favorit: <strong>${npc.favorites.map((f) => ITEMS[f].name).join(', ')}</strong></div>${giftBlock}`;
 
     const actionBtns: string[] = [];
+    const zone = this.latest.zone;
     if (npcId === 'sari') {
-      actionBtns.push(`<button type="button" class="btn-primary" id="dlg-buy">Bibit</button>`);
-      actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-upg">Alat &amp; Rumah</button>`);
-      actionBtns.push(`<button type="button" class="btn-leaf" id="dlg-sell">Jual</button>`);
+      if (zone === 'sari_interior') {
+        actionBtns.push(`<button type="button" class="btn-primary" id="dlg-buy">Bibit</button>`);
+        actionBtns.push(`<button type="button" class="btn-leaf" id="dlg-sell">Jual</button>`);
+        actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-upg">Alat &amp; Rumah</button>`);
+      } else {
+        actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-sari">Masuk Toko Sari</button>`);
+      }
     } else if (npcId === 'budi') {
-      actionBtns.push(`<button type="button" class="btn-primary" id="dlg-ani">Beli Ternak</button>`);
-      actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-mine">Masuk Tambang</button>`);
+      if (zone === 'budi_interior') {
+        actionBtns.push(`<button type="button" class="btn-primary" id="dlg-upg">Alat &amp; Rumah</button>`);
+        actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-ani">Beli Ternak</button>`);
+      } else {
+        actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-budi">Masuk Bengkel Budi</button>`);
+      }
+      if (zone === 'town') {
+        actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-mine">Masuk Tambang</button>`);
+      }
     } else if (npcId === 'raka') {
-      actionBtns.push(`<button type="button" class="btn-primary" id="dlg-cafe">Menu Kafe Kelapa</button>`);
+      if (zone === 'cafe_interior') {
+        actionBtns.push(`<button type="button" class="btn-primary" id="dlg-cafe">Menu Kafe Kelapa</button>`);
+      } else {
+        actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-cafe">Masuk Kafe Kelapa</button>`);
+      }
     } else {
-      actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-reef">Menyelam Karang</button>`);
+      if (zone === 'town') {
+        actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-maya">Masuk Balai Selam</button>`);
+        actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-reef">Menyelam Karang</button>`);
+      } else if (zone === 'maya_interior') {
+        actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-reef">Menyelam Karang</button>`);
+      }
     }
     actionBtns.push(`<button type="button" class="btn-ghost" id="dlg-close">Tutup</button>`);
     this.dialogActions.innerHTML = actionBtns.join('');
@@ -765,6 +841,22 @@ export class HudController {
     document.getElementById('dlg-upg')?.addEventListener('click', () => this.openShop('upgrade'));
     document.getElementById('dlg-ani')?.addEventListener('click', () => this.openShop('animals'));
     document.getElementById('dlg-cafe')?.addEventListener('click', () => this.openCafe());
+    document.getElementById('dlg-enter-sari')?.addEventListener('click', () => {
+      this.closeModals();
+      this.engine.enterZone('sari_interior');
+    });
+    document.getElementById('dlg-enter-budi')?.addEventListener('click', () => {
+      this.closeModals();
+      this.engine.enterZone('budi_interior');
+    });
+    document.getElementById('dlg-enter-cafe')?.addEventListener('click', () => {
+      this.closeModals();
+      this.engine.enterZone('cafe_interior');
+    });
+    document.getElementById('dlg-enter-maya')?.addEventListener('click', () => {
+      this.closeModals();
+      this.engine.enterZone('maya_interior');
+    });
     document.getElementById('dlg-mine')?.addEventListener('click', () => {
       this.closeModals();
       this.engine.enterZone('mine');
@@ -1104,6 +1196,203 @@ export class HudController {
     });
   }
 
+  openHomeStation(station: 'tv' | 'fridge' | 'kitchen' | 'cabinet'): void {
+    if (!this.latest) return;
+    const s = this.latest;
+    this.closeAllInnerModals();
+    this.modalBackdrop.classList.remove('hidden');
+    this.homeModal.classList.remove('hidden');
+    this.engine.setPaused(true);
+
+    if (station === 'tv') {
+      const tomorrowDay = s.day + 1;
+      const tomorrowSeasonDay = ((tomorrowDay - 1) % 14) + 1;
+      const tomFest = CALENDAR_FESTIVALS.find((f) => f.seasonDay === tomorrowSeasonDay);
+      const tomBdayNpc = NPC_ORDER.find((id) => NPC_BIRTHDAYS[id].seasonDay === tomorrowSeasonDay);
+      const tomWeather = this.engine.getTomorrowWeather();
+      const tomTrend = getMarketTrendForDay(tomorrowDay, tomFest?.kind === 'market');
+
+      this.homeTitle.textContent = 'Televisi Pulau';
+      this.homeSubtitle.textContent = `Siaran Prakiraan Cuaca & Pasar • Hari ${tomorrowDay}`;
+      const weatherText =
+        tomWeather === 'rainy'
+          ? 'Hujan Tropis — Seluruh petak kebunmu akan tersiram otomatis besok pagi!'
+          : 'Cerah Berawan — Jangan lupa siapkan air siram untuk kebunmu.';
+      const nextLvTip =
+        s.houseLevel === 1
+          ? 'Upgrade ke Lv.2 di Bengkel Budi untuk membuka <strong>Kulkas</strong> &amp; <strong>Kamar Mandi</strong> (+45 stamina gratis/hari).'
+          : s.houseLevel === 2
+            ? 'Upgrade ke Lv.3 di Bengkel Budi untuk membuka <strong>Dapur Masak</strong> &amp; <strong>Lemari Barang Berharga</strong>.'
+            : 'Rumah Resort Karang Agung lengkap — nikmati semua fasilitas!';
+
+      this.homeContent.innerHTML = `
+        <div class="shop-row fest-card">
+          <div class="item-avatar"><span class="icon-slot icon-md">${tomWeather === 'rainy' ? UI_ICONS.rain : UI_ICONS.sun}</span></div>
+          <div class="shop-row-info">
+            <strong>Cuaca Besok: ${tomWeather === 'rainy' ? 'Hujan Tropis' : 'Cerah'}</strong>
+            <span>${weatherText}</span>
+          </div>
+        </div>
+        <div class="shop-row">
+          <div class="item-avatar"><span class="icon-slot icon-md">${UI_ICONS.coin}</span></div>
+          <div class="shop-row-info">
+            <strong>Tren Pasar Besok: ${tomTrend.label}</strong>
+            <span>Kirim hasil lewat Kotak Kirim untuk bonus jual +10%!</span>
+          </div>
+        </div>
+        ${
+          tomFest
+            ? `<div class="shop-row fest-card">
+                <div class="item-avatar"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
+                <div class="shop-row-info">
+                  <strong>Besok Festival: ${tomFest.name}!</strong>
+                  <span>${tomFest.description}</span>
+                </div>
+              </div>`
+            : ''
+        }
+        ${
+          tomBdayNpc
+            ? `<div class="shop-row">
+                <div class="item-avatar"><span class="icon-slot icon-md">${UI_ICONS.heart}</span></div>
+                <div class="shop-row-info">
+                  <strong>Ulang Tahun ${NPCS[tomBdayNpc].name} Besok!</strong>
+                  <span>Siapkan hadiah favoritnya untuk bonus 2× hati pertemanan.</span>
+                </div>
+              </div>`
+            : ''
+        }
+        <div class="trend-banner">${nextLvTip}</div>
+      `;
+      return;
+    }
+
+    if (station === 'fridge' || station === 'cabinet') {
+      const isCabinet = station === 'cabinet';
+      const storedMap = isCabinet ? s.cabinetItems : s.fridgeItems;
+      const rareSet = new Set<ItemId>(['pearl', 'crystal', 'gold_ore', 'iron_ore', 'starfish', 'fish_gold', 'pineapple']);
+      this.homeTitle.textContent = isCabinet ? 'Lemari Barang Berharga' : 'Kulkas Tropis';
+      this.homeSubtitle.textContent = isCabinet
+        ? 'Simpan mutiara, kristal, ikan emas & koleksi langkamu dengan aman'
+        : 'Bahan di Kulkas otomatis bisa dipakai langsung saat memasak di Dapur';
+
+      const sortIds = (ids: ItemId[]) =>
+        ids.sort((a, b) => Number(rareSet.has(b)) - Number(rareSet.has(a)) || ITEMS[a].name.localeCompare(ITEMS[b].name));
+
+      const storedIds = sortIds((Object.keys(storedMap) as ItemId[]).filter((id) => (storedMap[id] ?? 0) > 0));
+      const bagIds = sortIds((Object.keys(s.items) as ItemId[]).filter((id) => (s.items[id] ?? 0) > 0));
+
+      const storedHtml =
+        storedIds.length > 0
+          ? storedIds
+              .map((id) => {
+                const qty = storedMap[id] ?? 0;
+                const badge = isCabinet && rareSet.has(id) ? `<span class="rare-pill">Langka</span>` : '';
+                return `<div class="shop-row">
+                  <div class="item-avatar"><span class="icon-slot icon-sm">${ITEM_ICONS[id]}</span></div>
+                  <div class="shop-row-info">
+                    <strong>${ITEMS[id].name} ×${qty} ${badge}</strong>
+                    <span>Tersimpan di ${isCabinet ? 'Lemari' : 'Kulkas'}</span>
+                  </div>
+                  <div class="row-actions-inline">
+                    <button type="button" class="btn-secondary" data-take-one="${id}">Ambil 1</button>
+                    ${qty > 1 ? `<button type="button" class="btn-ghost" data-take-all="${id}" data-qty="${qty}">Semua</button>` : ''}
+                  </div>
+                </div>`;
+              })
+              .join('')
+          : `<div class="empty-hint">Belum ada barang di dalam ${isCabinet ? 'lemari' : 'kulkas'}.</div>`;
+
+      const bagHtml =
+        bagIds.length > 0
+          ? bagIds
+              .map((id) => {
+                const qty = s.items[id] ?? 0;
+                const badge = isCabinet && rareSet.has(id) ? `<span class="rare-pill">Langka</span>` : '';
+                return `<div class="shop-row">
+                  <div class="item-avatar"><span class="icon-slot icon-sm">${ITEM_ICONS[id]}</span></div>
+                  <div class="shop-row-info">
+                    <strong>${ITEMS[id].name} ×${qty} ${badge}</strong>
+                    <span>Di dalam Tas</span>
+                  </div>
+                  <div class="row-actions-inline">
+                    <button type="button" class="btn-primary" data-store-one="${id}">Simpan 1</button>
+                    ${qty > 1 ? `<button type="button" class="btn-ghost" data-store-all="${id}" data-qty="${qty}">Semua</button>` : ''}
+                  </div>
+                </div>`;
+              })
+              .join('')
+          : `<div class="empty-hint">Tasmu kosong — panen, memancing, atau menambang untuk mengisi!</div>`;
+
+      this.homeContent.innerHTML = `
+        <div class="section-label">${isCabinet ? 'Koleksi di Lemari' : 'Isi Kulkas'} (${storedIds.length} jenis)</div>
+        ${storedHtml}
+        <div class="section-label">Simpan dari Tas (${bagIds.length} jenis)</div>
+        ${bagHtml}
+      `;
+
+      const refresh = () => window.setTimeout(() => this.openHomeStation(station), 60);
+      this.homeContent.querySelectorAll('[data-take-one]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.engine.takeFromStorage(station, (btn as HTMLButtonElement).dataset.takeOne as ItemId, 1);
+          refresh();
+        });
+      });
+      this.homeContent.querySelectorAll('[data-take-all]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const el = btn as HTMLButtonElement;
+          this.engine.takeFromStorage(station, el.dataset.takeAll as ItemId, Number(el.dataset.qty) || 1);
+          refresh();
+        });
+      });
+      this.homeContent.querySelectorAll('[data-store-one]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.engine.storeInStorage(station, (btn as HTMLButtonElement).dataset.storeOne as ItemId, 1);
+          refresh();
+        });
+      });
+      this.homeContent.querySelectorAll('[data-store-all]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const el = btn as HTMLButtonElement;
+          this.engine.storeInStorage(station, el.dataset.storeAll as ItemId, Number(el.dataset.qty) || 1);
+          refresh();
+        });
+      });
+      return;
+    }
+
+    // Kitchen cooking
+    this.homeTitle.textContent = 'Dapur Resort';
+    this.homeSubtitle.textContent = `Masak dari bahan Tas + Kulkas • Stamina: ${Math.round(s.stamina)}/${s.maxStamina}`;
+    this.homeContent.innerHTML = COOKING_RECIPES.map((r) => {
+      const entries = Object.entries(r.ingredients) as [ItemId, number][];
+      const canCook = entries.every(([id, need]) => (s.items[id] ?? 0) + (s.fridgeItems[id] ?? 0) >= need);
+      const ingText = entries
+        .map(([id, need]) => {
+          const have = (s.items[id] ?? 0) + (s.fridgeItems[id] ?? 0);
+          return `<span class="ing-pill ${have >= need ? 'ok' : 'miss'}">${ITEMS[id].name.split(' ')[0]} ${have}/${need}</span>`;
+        })
+        .join(' ');
+      return `<div class="shop-row">
+        <div class="item-avatar"><span class="icon-slot icon-sm">${UI_ICONS.energy}</span></div>
+        <div class="shop-row-info">
+          <strong>${r.name} <span class="stamina-tag">+${r.stamina} ST</span></strong>
+          <span>${ingText}</span>
+        </div>
+        <button type="button" class="${canCook ? 'btn-leaf' : 'btn-ghost'}" data-cook="${r.id}" ${canCook ? '' : 'disabled'}>Masak!</button>
+      </div>`;
+    }).join('');
+
+    this.homeContent.querySelectorAll('[data-cook]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = (btn as HTMLButtonElement).dataset.cook!;
+        if (this.engine.cookRecipe(id)) {
+          window.setTimeout(() => this.openHomeStation('kitchen'), 60);
+        }
+      });
+    });
+  }
+
   openDaySummary(summary: DailySummary): void {
     this.closeAllInnerModals();
     this.modalBackdrop.classList.remove('hidden');
@@ -1151,6 +1440,7 @@ export class HudController {
     this.calendarModal.classList.add('hidden');
     this.festivalModal.classList.add('hidden');
     this.eventModal.classList.add('hidden');
+    this.homeModal.classList.add('hidden');
     this.dialogModal.classList.add('hidden');
     this.summaryModal.classList.add('hidden');
   }

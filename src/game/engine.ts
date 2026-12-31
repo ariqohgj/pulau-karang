@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   ANIMAL_DEFS,
   CAFE_ITEMS,
+  COOKING_RECIPES,
   CROPS,
   CROP_ORDER,
   DECORATIONS,
@@ -52,6 +53,16 @@ import {
   resolveAllColliders,
   type CircleCollider,
 } from './collision';
+import {
+  HOME_POIS,
+  SHOP_INTERIOR_COLLIDERS,
+  SHOP_INTERIOR_POIS,
+  buildHomeInterior,
+  buildShopInterior,
+  getHomeInteriorColliders,
+  type HomeInteriorRefs,
+  type ShopInteriorRefs,
+} from './interiors';
 import type {
   AnimalKind,
   ContextPrompt,
@@ -114,6 +125,7 @@ export interface EngineCallbacks {
   onOpenCafe: () => void;
   onOpenFestival: () => void;
   onOpenHeartEvent: (event: HeartEventDef) => void;
+  onOpenHomeStation: (station: 'tv' | 'fridge' | 'kitchen' | 'cabinet') => void;
   onDaySummary: (summary: DailySummary) => void;
 }
 
@@ -130,6 +142,11 @@ export class GameEngine {
   private townZone: TownZoneRefs;
   private mineZone: MineZoneRefs;
   private reefZone: ReefZoneRefs;
+  private homeInterior: HomeInteriorRefs;
+  private sariInterior: ShopInteriorRefs;
+  private budiInterior: ShopInteriorRefs;
+  private cafeInterior: ShopInteriorRefs;
+  private mayaInterior: ShopInteriorRefs;
   private player: CharacterRig;
   private animalRigs = new Map<string, AnimalRig>();
 
@@ -160,6 +177,7 @@ export class GameEngine {
   private joyVec = { x: 0, y: 0 };
   private moveTarget: THREE.Vector3 | null = null;
   private pendingInteract: (() => void) | null = null;
+  private pendingRadius = 0.35;
   private hoveredTarget: { kind: string; gx?: number; gz?: number; forageId?: string } | null = null;
 
   // Camera
@@ -226,6 +244,17 @@ export class GameEngine {
     this.scene.add(this.mineZone.group);
     this.reefZone = buildReefZone();
     this.scene.add(this.reefZone.group);
+
+    this.homeInterior = buildHomeInterior(this.textures);
+    this.scene.add(this.homeInterior.group);
+    this.sariInterior = buildShopInterior('sari_interior', this.textures);
+    this.scene.add(this.sariInterior.group);
+    this.budiInterior = buildShopInterior('budi_interior', this.textures);
+    this.scene.add(this.budiInterior.group);
+    this.cafeInterior = buildShopInterior('cafe_interior', this.textures);
+    this.scene.add(this.cafeInterior.group);
+    this.mayaInterior = buildShopInterior('maya_interior', this.textures);
+    this.scene.add(this.mayaInterior.group);
 
     this.player = createFarmerCharacter(this.textures.shadowBlob);
     this.player.root.position.set(0, 0, -2.5);
@@ -403,11 +432,51 @@ export class GameEngine {
         } else if (origin === 'reef') {
           this.player.root.position.set(-7.0, 0, 7.6);
           this.player.root.rotation.y = Math.PI;
+        } else if (origin === 'sari_interior') {
+          this.player.root.position.set(-6.8, 0, -2.55);
+          this.player.root.rotation.y = 0;
+        } else if (origin === 'budi_interior') {
+          this.player.root.position.set(7.2, 0, -2.55);
+          this.player.root.rotation.y = 0;
+        } else if (origin === 'cafe_interior') {
+          this.player.root.position.set(4.5, 0, 3.0);
+          this.player.root.rotation.y = -Math.PI * 0.8;
+        } else if (origin === 'maya_interior') {
+          this.player.root.position.set(-7.1, 0, 7.4);
+          this.player.root.rotation.y = 0;
         } else {
           this.player.root.position.set(-10.2, 0, 1.0);
           this.player.root.rotation.y = Math.PI / 2;
+          this.cb.onToast('Selamat datang di Kota Karang! Masuk ke toko/kafe untuk berbelanja.', 'info');
         }
-        this.cb.onToast('Selamat datang di Kota Karang! Kunjungi toko, kafe, tambang & balai selam.', 'info');
+      } else if (target === 'home_interior') {
+        this.syncHouseAndDecorations();
+        this.player.root.position.set(0, 0, 1.95);
+        this.player.root.rotation.y = Math.PI;
+        this.cb.onToast(
+          this.state.houseLevel === 1
+            ? 'Rumah Lv.1 — Kasur & Televisi siap digunakan!'
+            : this.state.houseLevel === 2
+              ? 'Vila Lv.2 — Kasur, TV, Kulkas & Kamar Mandi siap!'
+              : 'Resort Lv.3 — Semua fasilitas rumah terbuka lengkap!',
+          'info'
+        );
+      } else if (target === 'sari_interior') {
+        this.player.root.position.set(0, 0, 1.85);
+        this.player.root.rotation.y = Math.PI;
+        this.cb.onToast('Toko Bibit Sari — Dekati konter untuk beli bibit atau jual hasil panen!', 'info');
+      } else if (target === 'budi_interior') {
+        this.player.root.position.set(0, 0, 1.85);
+        this.player.root.rotation.y = Math.PI;
+        this.cb.onToast('Bengkel & Peternakan Budi — Upgrade rumah/alat atau adopsi ternak!', 'info');
+      } else if (target === 'cafe_interior') {
+        this.player.root.position.set(0, 0, 1.85);
+        this.player.root.rotation.y = Math.PI;
+        this.cb.onToast('Kafe Kelapa — Pesan hidangan pemulih stamina dari Raka!', 'info');
+      } else if (target === 'maya_interior') {
+        this.player.root.position.set(0, 0, 1.85);
+        this.player.root.rotation.y = Math.PI;
+        this.cb.onToast('Balai Selam Maya — Ngobrol riset laut atau beri hadiah!', 'info');
       } else if (target === 'mine') {
         this.mineNodes = buildMineNodesForFloor(this.state.mineFloor);
         this.syncMineNodes();
@@ -424,6 +493,9 @@ export class GameEngine {
         if (origin === 'town') {
           this.player.root.position.set(11.4, 0, 1.0);
           this.player.root.rotation.y = -Math.PI / 2;
+        } else if (origin === 'home_interior') {
+          this.player.root.position.set(0, 0, -5.15);
+          this.player.root.rotation.y = 0;
         } else {
           this.player.root.position.set(0, 0, -3.6);
           this.player.root.rotation.y = 0;
@@ -437,14 +509,119 @@ export class GameEngine {
     }, 360);
   }
 
+  private isInteriorZone(z: ZoneId = this.zone): boolean {
+    return (
+      z === 'home_interior' ||
+      z === 'sari_interior' ||
+      z === 'budi_interior' ||
+      z === 'cafe_interior' ||
+      z === 'maya_interior'
+    );
+  }
+
   private applyZoneVisibility(): void {
     this.world.islandGroup.visible = this.zone === 'island';
     this.townZone.group.visible = this.zone === 'town';
     this.mineZone.group.visible = this.zone === 'mine';
     this.reefZone.group.visible = this.zone === 'reef';
+    this.homeInterior.group.visible = this.zone === 'home_interior';
+    this.sariInterior.group.visible = this.zone === 'sari_interior';
+    this.budiInterior.group.visible = this.zone === 'budi_interior';
+    this.cafeInterior.group.visible = this.zone === 'cafe_interior';
+    this.mayaInterior.group.visible = this.zone === 'maya_interior';
     if (this.zone !== 'island') {
       this.reticle.visible = false;
     }
+  }
+
+  getTomorrowWeather(): 'sunny' | 'rainy' {
+    return this.state.tomorrowWeather;
+  }
+
+  useBath(): void {
+    if (this.state.houseLevel < 2) {
+      this.cb.onToast('Upgrade rumah ke Lv.2 (Vila Kayu Tropis) untuk membuka Kamar Mandi!', 'warn');
+      return;
+    }
+    if (this.state.bathedDay === this.state.day) {
+      this.cb.onToast('Kamu sudah mandi santai hari ini! Kembali lagi besok.', 'info');
+      return;
+    }
+    this.state.bathedDay = this.state.day;
+    this.state.stamina = Math.min(this.state.maxStamina, this.state.stamina + 45);
+    this.audio.playWater();
+    this.spawnBurst(HOME_POIS.bath.x, 1.0, HOME_POIS.bath.z, 0x8ef2ff, 16, 3.6);
+    this.cb.onToast('Segar banget! Mandi hangat memulihkan +45 Stamina.', 'success');
+    this.persistSave();
+    this.emitHud();
+  }
+
+  storeInStorage(kind: 'fridge' | 'cabinet', itemId: ItemId, qty = 1): void {
+    const reqLv = kind === 'fridge' ? 2 : 3;
+    if (this.state.houseLevel < reqLv) return;
+    const have = this.state.items[itemId] ?? 0;
+    if (have <= 0) return;
+    const move = Math.min(have, qty);
+    this.state.items[itemId] -= move;
+    const target = kind === 'fridge' ? this.state.fridgeItems : this.state.cabinetItems;
+    target[itemId] = (target[itemId] ?? 0) + move;
+    this.audio.playClick();
+    this.persistSave();
+    this.cb.onToast(
+      `${move}× ${ITEMS[itemId].name} disimpan ke ${kind === 'fridge' ? 'Kulkas' : 'Lemari Berharga'}.`,
+      'success'
+    );
+    this.emitHud();
+  }
+
+  takeFromStorage(kind: 'fridge' | 'cabinet', itemId: ItemId, qty = 1): void {
+    const reqLv = kind === 'fridge' ? 2 : 3;
+    if (this.state.houseLevel < reqLv) return;
+    const source = kind === 'fridge' ? this.state.fridgeItems : this.state.cabinetItems;
+    const have = source[itemId] ?? 0;
+    if (have <= 0) return;
+    const move = Math.min(have, qty);
+    source[itemId] -= move;
+    this.state.items[itemId] = (this.state.items[itemId] ?? 0) + move;
+    this.audio.playClick();
+    this.persistSave();
+    this.cb.onToast(
+      `${move}× ${ITEMS[itemId].name} diambil dari ${kind === 'fridge' ? 'Kulkas' : 'Lemari Berharga'}.`,
+      'info'
+    );
+    this.emitHud();
+  }
+
+  cookRecipe(recipeId: string): boolean {
+    if (this.state.houseLevel < 3) return false;
+    const recipe = COOKING_RECIPES.find((r) => r.id === recipeId);
+    if (!recipe) return false;
+    const entries = Object.entries(recipe.ingredients) as [ItemId, number][];
+    for (const [id, need] of entries) {
+      const total = (this.state.items[id] ?? 0) + (this.state.fridgeItems[id] ?? 0);
+      if (total < need) {
+        this.audio.playError();
+        this.cb.onToast(`Bahan kurang: butuh ${need}× ${ITEMS[id].name} (Tas/Kulkas).`, 'warn');
+        return false;
+      }
+    }
+    // Consume from Bag first, then Fridge
+    for (const [id, need] of entries) {
+      let rem = need;
+      const takeBag = Math.min(this.state.items[id] ?? 0, rem);
+      this.state.items[id] -= takeBag;
+      rem -= takeBag;
+      if (rem > 0) {
+        this.state.fridgeItems[id] -= rem;
+      }
+    }
+    this.state.stamina = Math.min(this.state.maxStamina, this.state.stamina + recipe.stamina);
+    this.audio.playHarvest();
+    this.spawnBurst(HOME_POIS.kitchen.x, 1.3, HOME_POIS.kitchen.z, 0xffe46b, 14, 3.8);
+    this.cb.onToast(`${recipe.name} selesai dimasak! Stamina +${recipe.stamina}.`, 'success');
+    this.persistSave();
+    this.emitHud();
+    return true;
   }
 
   buyCafeItem(cafeItemId: string): boolean {
@@ -1019,6 +1196,19 @@ export class GameEngine {
       this.triggerTownAction();
       return;
     }
+    if (this.zone === 'home_interior') {
+      this.triggerHomeInteriorAction();
+      return;
+    }
+    if (
+      this.zone === 'sari_interior' ||
+      this.zone === 'budi_interior' ||
+      this.zone === 'cafe_interior' ||
+      this.zone === 'maya_interior'
+    ) {
+      this.triggerShopInteriorAction();
+      return;
+    }
     if (this.zone === 'mine') {
       this.triggerMineAction();
       return;
@@ -1072,7 +1262,7 @@ export class GameEngine {
       return;
     }
     if (pos.distanceTo(POIS.houseDoor) < 2.6) {
-      this.sleepToNextDay();
+      this.enterZone('home_interior');
       return;
     }
     if (pos.distanceTo(POIS.dockEnd) < 2.9 && (this.state.selectedTool === 'rod' || pos.z > 13.4)) {
@@ -1118,25 +1308,80 @@ export class GameEngine {
       this.enterZone('reef');
       return;
     }
+    // Entering town buildings ("kedalem dlu"!)
+    if (pos.distanceTo(new THREE.Vector3(-6.8, 0, -3.2)) < 2.4) {
+      this.enterZone('sari_interior');
+      return;
+    }
+    if (pos.distanceTo(new THREE.Vector3(7.2, 0, -3.3)) < 2.4) {
+      this.enterZone('budi_interior');
+      return;
+    }
+    if (pos.distanceTo(new THREE.Vector3(4.6, 0, 3.6)) < 2.2) {
+      this.enterZone('cafe_interior');
+      return;
+    }
+    if (pos.distanceTo(new THREE.Vector3(-9.2, 0, 7.6)) < 2.7) {
+      this.enterZone('maya_interior');
+      return;
+    }
     for (const id of NPC_ORDER) {
       if (pos.distanceTo(this.getNpcRig(id).root.position) < 2.6) {
         this.interactWithNpc(id);
         return;
       }
     }
-    if (pos.distanceTo(TOWN_POIS.sariShop) < 3.2) {
-      this.interactWithNpc('sari');
-      return;
-    }
-    if (pos.distanceTo(TOWN_POIS.budiShop) < 3.2) {
-      this.interactWithNpc('budi');
-      return;
-    }
-    if (pos.distanceTo(TOWN_POIS.cafe) < 3.0) {
-      this.interactWithNpc('raka');
-      return;
-    }
     this.player.triggerSwing();
+  }
+
+  private triggerHomeInteriorAction(): void {
+    const pos = this.player.root.position;
+    if (pos.distanceTo(HOME_POIS.exitDoor) < 2.0) {
+      this.enterZone('island');
+      return;
+    }
+    if (pos.distanceTo(HOME_POIS.bed) < 2.2) {
+      this.sleepToNextDay();
+      return;
+    }
+    if (pos.distanceTo(HOME_POIS.tv) < 1.95) {
+      this.audio.playClick();
+      this.cb.onOpenHomeStation('tv');
+      return;
+    }
+    if (this.state.houseLevel >= 2 && pos.distanceTo(HOME_POIS.fridge) < 2.1) {
+      this.audio.playClick();
+      this.cb.onOpenHomeStation('fridge');
+      return;
+    }
+    if (this.state.houseLevel >= 2 && pos.distanceTo(HOME_POIS.bath) < 2.25) {
+      this.useBath();
+      return;
+    }
+    if (this.state.houseLevel >= 3 && pos.distanceTo(HOME_POIS.kitchen) < 2.2) {
+      this.audio.playClick();
+      this.cb.onOpenHomeStation('kitchen');
+      return;
+    }
+    if (this.state.houseLevel >= 3 && pos.distanceTo(HOME_POIS.cabinet) < 2.0) {
+      this.audio.playClick();
+      this.cb.onOpenHomeStation('cabinet');
+      return;
+    }
+  }
+
+  private triggerShopInteriorAction(): void {
+    const pos = this.player.root.position;
+    if (pos.distanceTo(SHOP_INTERIOR_POIS.exitDoor) < 2.0) {
+      this.enterZone('town');
+      return;
+    }
+    if (pos.distanceTo(SHOP_INTERIOR_POIS.counter) < 2.8) {
+      if (this.zone === 'sari_interior') this.interactWithNpc('sari');
+      else if (this.zone === 'budi_interior') this.interactWithNpc('budi');
+      else if (this.zone === 'cafe_interior') this.interactWithNpc('raka');
+      else if (this.zone === 'maya_interior') this.interactWithNpc('maya');
+    }
   }
 
   private triggerMineAction(): void {
@@ -1347,7 +1592,8 @@ export class GameEngine {
       this.state.day += 1;
       this.state.timeMinutes = 6 * 60 + 30;
       this.state.stamina = this.state.maxStamina;
-      this.state.weather = Math.random() < 0.26 ? 'rainy' : 'sunny';
+      this.state.weather = this.state.tomorrowWeather ?? (Math.random() < 0.26 ? 'rainy' : 'sunny');
+      this.state.tomorrowWeather = Math.random() < 0.28 ? 'rainy' : 'sunny';
 
       // Crops grow
       let cropsGrown = 0;
@@ -1381,8 +1627,9 @@ export class GameEngine {
       // Reef keeps cleared trash permanently, but respawns pearl/starfish/kelp
       this.reefNodes = this.reefNodes.map((n) => (n.kind === 'trash' ? n : { ...n, cleared: false }));
 
-      // Return player to island morning porch
-      this.zone = 'island';
+      // Wake up cozy inside your own bedroom (just like Harvest Moon!)
+      this.zone = 'home_interior';
+      this.syncHouseAndDecorations();
       this.applyZoneVisibility();
       this.syncAllPlotMeshes();
       this.syncForageMeshes();
@@ -1397,8 +1644,8 @@ export class GameEngine {
         rig.root.rotation.y = st.faceY ?? 0;
       }
 
-      this.player.root.position.set(0, 0, -4.2);
-      this.player.root.rotation.y = 0;
+      this.player.root.position.set(-1.35, 0, -1.25);
+      this.player.root.rotation.y = 0.6;
       this.updateAtmosphere();
       this.persistSave();
       this.emitHud();
@@ -1729,10 +1976,49 @@ export class GameEngine {
 
   private getContextPrompt(): ContextPrompt {
     const pos = this.player.root.position;
+    if (this.zone === 'home_interior') {
+      if (pos.distanceTo(HOME_POIS.exitDoor) < 2.0) return { kind: 'exit_interior', label: 'Keluar ke Kebun', shortLabel: 'Keluar' };
+      if (pos.distanceTo(HOME_POIS.bed) < 2.2) return { kind: 'bed', label: 'Tidur di Kasur & Ganti Hari', shortLabel: 'Tidur' };
+      if (pos.distanceTo(HOME_POIS.tv) < 1.95) return { kind: 'tv', label: 'Nonton TV (Cuaca & Pasar Besok)', shortLabel: 'TV' };
+      if (this.state.houseLevel >= 2 && pos.distanceTo(HOME_POIS.fridge) < 2.1)
+        return { kind: 'fridge', label: 'Buka Kulkas (Simpan Bahan)', shortLabel: 'Kulkas' };
+      if (this.state.houseLevel >= 2 && pos.distanceTo(HOME_POIS.bath) < 2.25)
+        return {
+          kind: 'bath',
+          label: this.state.bathedDay === this.state.day ? 'Kamar Mandi (Sudah mandi hari ini)' : 'Mandi Hangat (+45 Stamina)',
+          shortLabel: 'Mandi',
+        };
+      if (this.state.houseLevel >= 3 && pos.distanceTo(HOME_POIS.kitchen) < 2.2)
+        return { kind: 'kitchen', label: 'Dapur (Masak Hidangan)', shortLabel: 'Masak' };
+      if (this.state.houseLevel >= 3 && pos.distanceTo(HOME_POIS.cabinet) < 2.0)
+        return { kind: 'cabinet', label: 'Lemari Barang Berharga', shortLabel: 'Lemari' };
+      return { kind: 'none', label: '', shortLabel: 'Aksi' };
+    }
+
+    if (
+      this.zone === 'sari_interior' ||
+      this.zone === 'budi_interior' ||
+      this.zone === 'cafe_interior' ||
+      this.zone === 'maya_interior'
+    ) {
+      if (pos.distanceTo(SHOP_INTERIOR_POIS.exitDoor) < 2.0) return { kind: 'exit_interior', label: 'Keluar ke Kota Karang', shortLabel: 'Keluar' };
+      if (pos.distanceTo(SHOP_INTERIOR_POIS.counter) < 2.8) {
+        if (this.zone === 'sari_interior') return { kind: 'shop', label: 'Toko Bibit Sari (Beli / Jual)', shortLabel: 'Toko' };
+        if (this.zone === 'budi_interior') return { kind: 'npc', label: 'Bengkel Budi (Upgrade & Ternak)', shortLabel: 'Budi' };
+        if (this.zone === 'cafe_interior') return { kind: 'cafe', label: 'Pesan di Kafe Kelapa (Raka)', shortLabel: 'Kafe' };
+        return { kind: 'npc', label: 'Bicara dengan Maya', shortLabel: 'Maya' };
+      }
+      return { kind: 'none', label: '', shortLabel: 'Aksi' };
+    }
+
     if (this.zone === 'town') {
       if (pos.distanceTo(TOWN_POIS.westBridge) < 3.0) return { kind: 'town_exit', label: '← Kembali ke Kebun', shortLabel: 'Kebun' };
       if (pos.distanceTo(TOWN_POIS.mineEntrance) < 3.2) return { kind: 'mine_enter', label: 'Masuk Gua Tambang Karang', shortLabel: 'Tambang' };
       if (pos.distanceTo(TOWN_POIS.diveBuoy) < 3.2) return { kind: 'reef_enter', label: 'Menyelam ke Terumbu Karang', shortLabel: 'Selam' };
+      if (pos.distanceTo(new THREE.Vector3(-6.8, 0, -3.2)) < 2.4) return { kind: 'enter_sari', label: 'Masuk ke Toko Bibit Sari', shortLabel: 'Masuk' };
+      if (pos.distanceTo(new THREE.Vector3(7.2, 0, -3.3)) < 2.4) return { kind: 'enter_budi', label: 'Masuk ke Bengkel Budi', shortLabel: 'Masuk' };
+      if (pos.distanceTo(new THREE.Vector3(4.6, 0, 3.6)) < 2.2) return { kind: 'enter_cafe', label: 'Masuk ke Kafe Kelapa', shortLabel: 'Masuk' };
+      if (pos.distanceTo(new THREE.Vector3(-9.2, 0, 7.6)) < 2.7) return { kind: 'enter_maya', label: 'Masuk ke Balai Selam Maya', shortLabel: 'Masuk' };
       const isFest = getFestivalForDay(this.state.day) !== null;
       for (const id of NPC_ORDER) {
         if (pos.distanceTo(this.getNpcRig(id).root.position) < 2.6) {
@@ -1740,9 +2026,6 @@ export class GameEngine {
           return { kind: 'npc', label: `${NPCS[id].name} · ${stop.activityLabel}`, shortLabel: NPCS[id].name };
         }
       }
-      if (pos.distanceTo(TOWN_POIS.sariShop) < 3.2) return { kind: 'shop', label: 'Toko Bibit Sari', shortLabel: 'Toko' };
-      if (pos.distanceTo(TOWN_POIS.budiShop) < 3.2) return { kind: 'npc', label: 'Bengkel & Ternak Budi', shortLabel: 'Budi' };
-      if (pos.distanceTo(TOWN_POIS.cafe) < 3.0) return { kind: 'cafe', label: 'Kafe Kelapa · Isi Stamina', shortLabel: 'Kafe' };
       return { kind: 'tool', label: '', shortLabel: 'Aksi' };
     }
 
@@ -1766,7 +2049,7 @@ export class GameEngine {
         const node = this.reefNodes.find((x) => x.id === rn.id)!;
         return {
           kind: 'reef_action',
-          label: node.kind === 'trash' ? 'Bersihkan Sampah Laut (+30g)' : `Ambil ${ITEMS[node.kind].name}`,
+          label: node.kind === 'trash' ? 'Bersihkan Sampah Laut (+20g)' : `Ambil ${ITEMS[node.kind].name}`,
           shortLabel: node.kind === 'trash' ? 'Bersih' : 'Ambil',
         };
       }
@@ -1798,7 +2081,7 @@ export class GameEngine {
     if (pos.distanceTo(POIS.feedTrough) < 2.2) return { kind: 'feed_trough', label: 'Isi Pakan Ternak', shortLabel: 'Pakan' };
     if (pos.distanceTo(POIS.shippingBin) < 2.3) return { kind: 'ship', label: 'Masukkan hasil ke Kotak Kirim', shortLabel: 'Kirim' };
     if (pos.distanceTo(POIS.well) < 2.4) return { kind: 'refill', label: `Isi Ulang Penyiram (${this.state.waterLevel}/${this.state.waterMax})`, shortLabel: 'Isi Air' };
-    if (pos.distanceTo(POIS.houseDoor) < 2.6) return { kind: 'sleep', label: 'Tidur & Ganti Hari', shortLabel: 'Tidur' };
+    if (pos.distanceTo(POIS.houseDoor) < 2.6) return { kind: 'enter_home', label: 'Masuk ke Rumah', shortLabel: 'Masuk' };
     if (pos.distanceTo(POIS.dockEnd) < 2.9) return { kind: 'fish', label: 'Lempar Pancing ke Laut', shortLabel: 'Mancing' };
 
     const plot = this.getTargetedPlot();
@@ -1900,6 +2183,8 @@ export class GameEngine {
   private syncHouseAndDecorations(): void {
     this.world.houseLv2Group.visible = this.state.houseLevel >= 2;
     this.world.houseLv3Group.visible = this.state.houseLevel >= 3;
+    this.homeInterior.lv2Group.visible = this.state.houseLevel >= 2;
+    this.homeInterior.lv3Group.visible = this.state.houseLevel >= 3;
     syncDecorationGroup(this.world.decorationGroup, this.state.decorations);
   }
 
@@ -1931,6 +2216,21 @@ export class GameEngine {
   }
 
   private updateAtmosphere(): void {
+    if (this.isInteriorZone()) {
+      this.world.skyUniforms.topColor.value.set(0x2d241e);
+      this.world.skyUniforms.bottomColor.value.set(0x47382d);
+      this.sunLight.color.set(0xfff1d6);
+      this.sunLight.intensity = 1.1;
+      this.hemiLight.color.set(0xffe8c2);
+      this.hemiLight.groundColor.set(0x6b5340);
+      this.hemiLight.intensity = 0.95;
+      (this.scene.fog as THREE.FogExp2).color.set(0x362b23);
+      this.rainPoints.visible = false;
+      this.world.seasonParticles.visible = false;
+      (this.world.fireflies.material as THREE.PointsMaterial).opacity = 0;
+      return;
+    }
+
     if (this.zone === 'mine') {
       this.world.skyUniforms.topColor.value.set(0x1b2436);
       this.world.skyUniforms.bottomColor.value.set(0x32425e);
@@ -2099,6 +2399,25 @@ export class GameEngine {
   }
 
   private clampToBounds(pos: THREE.Vector3): void {
+    if (this.zone === 'home_interior') {
+      pos.x = THREE.MathUtils.clamp(pos.x, -4.15, 4.15);
+      pos.z = THREE.MathUtils.clamp(pos.z, -3.1, 3.25);
+      resolveAllColliders(pos, PLAYER_RADIUS, getHomeInteriorColliders(this.state.houseLevel), [], 2);
+      return;
+    }
+
+    if (
+      this.zone === 'sari_interior' ||
+      this.zone === 'budi_interior' ||
+      this.zone === 'cafe_interior' ||
+      this.zone === 'maya_interior'
+    ) {
+      pos.x = THREE.MathUtils.clamp(pos.x, -4.15, 4.15);
+      pos.z = THREE.MathUtils.clamp(pos.z, -0.3, 3.05);
+      resolveAllColliders(pos, PLAYER_RADIUS, SHOP_INTERIOR_COLLIDERS, [], 2);
+      return;
+    }
+
     if (this.zone === 'town') {
       const onDivePier = Math.abs(pos.x - -7.0) < 0.85 && pos.z > 7.2 && pos.z < 11.2;
       const onWestBridge = Math.abs(pos.z - 1.0) < 1.05 && pos.x < -12.0 && pos.x > -15.4;
@@ -2319,6 +2638,43 @@ export class GameEngine {
         attr.setY(i, y);
       }
       attr.needsUpdate = true;
+    } else if (this.isInteriorZone()) {
+      if (this.activeBubble) {
+        this.activeBubble = null;
+        this.cb.onNpcBubbles([]);
+      }
+      if (this.zone === 'home_interior') {
+        this.homeInterior.tvScreenMat.emissiveIntensity = 0.72 + Math.sin(this.elapsed * 2.4) * 0.14;
+        this.homeInterior.bathWater.position.y = 0.66 + Math.sin(this.elapsed * 2.1) * 0.012;
+        this.homeInterior.potSteam.forEach((s, i) => {
+          const cycle = (this.elapsed * 0.75 + i * 0.33) % 1;
+          s.position.set(
+            -0.1 + Math.sin(this.elapsed * 2.2 + i * 1.7) * 0.06,
+            1.36 + cycle * 0.85,
+            -0.55 + Math.cos(this.elapsed * 1.9 + i) * 0.04
+          );
+          const sc = 0.72 + cycle * 0.85;
+          s.scale.setScalar(sc);
+          (s.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.55 * (1 - cycle));
+        });
+      } else if (this.zone === 'sari_interior') {
+        this.sariInterior.npc.update(dt, this.elapsed, 'shop', SHOP_INTERIOR_POIS.npc.x, SHOP_INTERIOR_POIS.npc.z, 0, this.player.root.position);
+      } else if (this.zone === 'budi_interior') {
+        this.budiInterior.npc.update(dt, this.elapsed, 'forge', SHOP_INTERIOR_POIS.npc.x, SHOP_INTERIOR_POIS.npc.z, 0, this.player.root.position);
+        if (this.budiInterior.extraLight) {
+          this.budiInterior.extraLight.intensity = 1.7 + Math.sin(this.elapsed * 9.5) * 0.28 + Math.cos(this.elapsed * 15) * 0.12;
+        }
+      } else if (this.zone === 'cafe_interior') {
+        this.cafeInterior.npc.update(dt, this.elapsed, 'barista', SHOP_INTERIOR_POIS.npc.x, SHOP_INTERIOR_POIS.npc.z, 0, this.player.root.position);
+      } else if (this.zone === 'maya_interior') {
+        this.mayaInterior.npc.update(dt, this.elapsed, 'research', SHOP_INTERIOR_POIS.npc.x, SHOP_INTERIOR_POIS.npc.z, 0, this.player.root.position);
+        if (this.mayaInterior.fish) {
+          this.mayaInterior.fish.forEach((f, i) => {
+            f.position.x = Math.sin(this.elapsed * (0.55 + i * 0.12) + i * 1.8) * 1.55;
+            f.position.y = 2.4 + Math.sin(this.elapsed * 2.1 + i) * 0.16 + (i % 2) * 0.22;
+          });
+        }
+      }
     }
 
     // Shared ambient weather & seasonal atmosphere particles (island & town)
@@ -2381,12 +2737,18 @@ export class GameEngine {
 
       this.cameraYaw = THREE.MathUtils.lerp(this.cameraYaw, this.targetCameraYaw, Math.min(1, dt * 5));
       const target = this.player.root.position;
-      const dist = this.zone === 'island' ? this.cameraDistance : this.zone === 'town' ? 17.5 : 13.0;
-      const offsetX = Math.sin(this.cameraYaw) * dist;
-      const offsetZ = Math.cos(this.cameraYaw) * dist * 0.85;
-      const desiredCam = new THREE.Vector3(target.x + offsetX * 0.55, dist * 0.78, target.z + offsetZ);
-      this.camera.position.lerp(desiredCam, Math.min(1, dt * 6));
-      this.camera.lookAt(target.x * 0.72, 0.4, target.z * 0.78 + 0.5);
+      if (this.isInteriorZone()) {
+        const desiredCam = new THREE.Vector3(target.x * 0.28, 8.2, 10.6);
+        this.camera.position.lerp(desiredCam, Math.min(1, dt * 6));
+        this.camera.lookAt(target.x * 0.28, 0.55, -0.3);
+      } else {
+        const dist = this.zone === 'island' ? this.cameraDistance : this.zone === 'town' ? 17.5 : 13.0;
+        const offsetX = Math.sin(this.cameraYaw) * dist;
+        const offsetZ = Math.cos(this.cameraYaw) * dist * 0.85;
+        const desiredCam = new THREE.Vector3(target.x + offsetX * 0.55, dist * 0.78, target.z + offsetZ);
+        this.camera.position.lerp(desiredCam, Math.min(1, dt * 6));
+        this.camera.lookAt(target.x * 0.72, 0.4, target.z * 0.78 + 0.5);
+      }
 
       if (this.zone === 'island') {
         const tPlot = this.getTargetedPlot();
@@ -2432,6 +2794,7 @@ export class GameEngine {
     if (Math.abs(ix) > 0.05 || Math.abs(iy) > 0.05) {
       this.moveTarget = null;
       this.pendingInteract = null;
+      this.pendingRadius = 0.35;
       const len = Math.hypot(ix, iy);
       const nx = ix / Math.max(1, len);
       const ny = iy / Math.max(1, len);
@@ -2448,7 +2811,7 @@ export class GameEngine {
       const dx = this.moveTarget.x - this.player.root.position.x;
       const dz = this.moveTarget.z - this.player.root.position.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > 0.35) {
+      if (dist > this.pendingRadius) {
         const step = Math.min(dist, speed * dt);
         this.player.root.position.x += (dx / dist) * step;
         this.player.root.position.z += (dz / dist) * step;
@@ -2456,6 +2819,7 @@ export class GameEngine {
         moving = true;
       } else {
         this.moveTarget = null;
+        this.pendingRadius = 0.35;
         if (this.pendingInteract) {
           const fn = this.pendingInteract;
           this.pendingInteract = null;
@@ -2551,6 +2915,9 @@ export class GameEngine {
       selectedSeed: this.state.selectedSeed,
       seeds: { ...this.state.seeds },
       items: { ...this.state.items },
+      fridgeItems: { ...this.state.fridgeItems },
+      cabinetItems: { ...this.state.cabinetItems },
+      bathedToday: this.state.bathedDay === this.state.day,
       animals: this.state.animals.map((a) => ({ ...a })),
       decorations: [...this.state.decorations],
       npcHearts: { ...this.state.npcHearts },
@@ -2588,6 +2955,10 @@ export class GameEngine {
         ...parsed,
         seeds: { ...base.seeds, ...parsed.seeds },
         items: { ...createEmptyItems(), ...parsed.items },
+        fridgeItems: { ...createEmptyItems(), ...parsed.fridgeItems },
+        cabinetItems: { ...createEmptyItems(), ...parsed.cabinetItems },
+        bathedDay: Number(parsed.bathedDay) || 0,
+        tomorrowWeather: parsed.tomorrowWeather === 'rainy' ? 'rainy' : 'sunny',
         shippedToday: { ...createEmptyItems(), ...parsed.shippedToday },
         animals: Array.isArray(parsed.animals) && parsed.animals.length > 0 ? parsed.animals : createInitialAnimals(),
         decorations: Array.isArray(parsed.decorations) ? parsed.decorations : [],
@@ -2614,6 +2985,29 @@ export class GameEngine {
     }
   }
 
+  private getActiveRaycastRoot(): THREE.Object3D {
+    switch (this.zone) {
+      case 'town':
+        return this.townZone.group;
+      case 'mine':
+        return this.mineZone.group;
+      case 'reef':
+        return this.reefZone.group;
+      case 'home_interior':
+        return this.homeInterior.group;
+      case 'sari_interior':
+        return this.sariInterior.group;
+      case 'budi_interior':
+        return this.budiInterior.group;
+      case 'cafe_interior':
+        return this.cafeInterior.group;
+      case 'maya_interior':
+        return this.mayaInterior.group;
+      default:
+        return this.world.islandGroup;
+    }
+  }
+
   private bindEvents(): void {
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown);
@@ -2634,15 +3028,7 @@ export class GameEngine {
       this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       this.raycaster.setFromCamera(this.pointerNdc, this.camera);
 
-      const targetRoot =
-        this.zone === 'town'
-          ? this.townZone.group
-          : this.zone === 'mine'
-            ? this.mineZone.group
-            : this.zone === 'reef'
-              ? this.reefZone.group
-              : this.world.islandGroup;
-      const hits = this.raycaster.intersectObjects(targetRoot.children, true);
+      const hits = this.raycaster.intersectObjects(this.getActiveRaycastRoot().children, true);
       const interactive = hits.find((h) => h.object.userData && h.object.userData.kind);
 
       if (interactive) {
@@ -2655,6 +3041,82 @@ export class GameEngine {
           npcId?: NpcId;
           nodeId?: string;
         };
+
+        if (this.zone === 'home_interior') {
+          if (data.kind === 'exit_interior') {
+            this.moveTarget = new THREE.Vector3(HOME_POIS.exitDoor.x, 0, HOME_POIS.exitDoor.z - 0.35);
+            this.pendingInteract = () => this.enterZone('island');
+            return;
+          }
+          if (data.kind === 'bed') {
+            this.moveTarget = new THREE.Vector3(-1.6, 0, -1.4);
+            this.pendingInteract = () => this.sleepToNextDay();
+            return;
+          }
+          if (data.kind === 'tv') {
+            this.moveTarget = new THREE.Vector3(-0.35, 0, -1.8);
+            this.pendingInteract = () => {
+              this.audio.playClick();
+              this.cb.onOpenHomeStation('tv');
+            };
+            return;
+          }
+          if (data.kind === 'fridge' && this.state.houseLevel >= 2) {
+            this.moveTarget = new THREE.Vector3(3.1, 0, -1.55);
+            this.pendingInteract = () => {
+              this.audio.playClick();
+              this.cb.onOpenHomeStation('fridge');
+            };
+            return;
+          }
+          if (data.kind === 'bath' && this.state.houseLevel >= 2) {
+            this.moveTarget = new THREE.Vector3(-1.7, 0, 1.3);
+            this.pendingInteract = () => this.useBath();
+            return;
+          }
+          if (data.kind === 'kitchen' && this.state.houseLevel >= 3) {
+            this.moveTarget = new THREE.Vector3(2.3, 0, 0.75);
+            this.pendingInteract = () => {
+              this.audio.playClick();
+              this.cb.onOpenHomeStation('kitchen');
+            };
+            return;
+          }
+          if (data.kind === 'cabinet' && this.state.houseLevel >= 3) {
+            this.moveTarget = new THREE.Vector3(1.65, 0, -1.85);
+            this.pendingInteract = () => {
+              this.audio.playClick();
+              this.cb.onOpenHomeStation('cabinet');
+            };
+            return;
+          }
+        }
+
+        if (
+          this.zone === 'sari_interior' ||
+          this.zone === 'budi_interior' ||
+          this.zone === 'cafe_interior' ||
+          this.zone === 'maya_interior'
+        ) {
+          if (data.kind === 'exit_interior') {
+            this.moveTarget = new THREE.Vector3(SHOP_INTERIOR_POIS.exitDoor.x, 0, SHOP_INTERIOR_POIS.exitDoor.z - 0.35);
+            this.pendingInteract = () => this.enterZone('town');
+            return;
+          }
+          if (data.kind === 'shop' || data.kind === 'cafe' || data.kind === 'npc') {
+            this.moveTarget = new THREE.Vector3(0, 0, 0.3);
+            const targetNpc: NpcId =
+              this.zone === 'sari_interior'
+                ? 'sari'
+                : this.zone === 'budi_interior'
+                  ? 'budi'
+                  : this.zone === 'cafe_interior'
+                    ? 'raka'
+                    : 'maya';
+            this.pendingInteract = () => this.interactWithNpc(targetNpc);
+            return;
+          }
+        }
 
         if (this.zone === 'town') {
           if (data.kind === 'town_exit') {
@@ -2673,14 +3135,51 @@ export class GameEngine {
             return;
           }
           if (data.kind === 'shop') {
-            const sp = this.getNpcRig('sari').root.position;
-            this.moveTarget = new THREE.Vector3(sp.x, 0, sp.z + 1.2);
-            this.pendingInteract = () => this.interactWithNpc('sari');
+            const tx = -6.8;
+            const tz = -2.35;
+            if (Math.hypot(this.player.root.position.x - tx, this.player.root.position.z - tz) < 2.2) {
+              this.enterZone('sari_interior');
+            } else {
+              this.moveTarget = new THREE.Vector3(tx, 0, tz);
+              this.pendingRadius = 1.6;
+              this.pendingInteract = () => this.enterZone('sari_interior');
+            }
+            return;
+          }
+          if (data.kind === 'budi_shop') {
+            const tx = 7.2;
+            const tz = -2.4;
+            if (Math.hypot(this.player.root.position.x - tx, this.player.root.position.z - tz) < 2.4) {
+              this.enterZone('budi_interior');
+            } else {
+              this.moveTarget = new THREE.Vector3(tx, 0, tz);
+              this.pendingRadius = 1.8;
+              this.pendingInteract = () => this.enterZone('budi_interior');
+            }
             return;
           }
           if (data.kind === 'cafe') {
-            this.moveTarget = new THREE.Vector3(4.5, 0, 3.0);
-            this.pendingInteract = () => this.interactWithNpc('raka');
+            const tx = 4.6;
+            const tz = 2.95;
+            if (Math.hypot(this.player.root.position.x - tx, this.player.root.position.z - tz) < 2.2) {
+              this.enterZone('cafe_interior');
+            } else {
+              this.moveTarget = new THREE.Vector3(tx, 0, tz);
+              this.pendingRadius = 1.6;
+              this.pendingInteract = () => this.enterZone('cafe_interior');
+            }
+            return;
+          }
+          if (data.kind === 'maya_hut') {
+            const tx = -7.2;
+            const tz = 7.6;
+            if (Math.hypot(this.player.root.position.x - tx, this.player.root.position.z - tz) < 2.4) {
+              this.enterZone('maya_interior');
+            } else {
+              this.moveTarget = new THREE.Vector3(tx, 0, tz);
+              this.pendingRadius = 1.8;
+              this.pendingInteract = () => this.enterZone('maya_interior');
+            }
             return;
           }
           if (data.kind === 'npc' && data.npcId) {
@@ -2783,8 +3282,15 @@ export class GameEngine {
             return;
           }
           if (data.kind === 'house') {
-            this.moveTarget = new THREE.Vector3(POIS.houseDoor.x, 0, POIS.houseDoor.z + 0.6);
-            this.pendingInteract = () => this.sleepToNextDay();
+            const tx = POIS.houseDoor.x;
+            const tz = POIS.houseDoor.z + 0.6;
+            if (Math.hypot(this.player.root.position.x - tx, this.player.root.position.z - tz) < 2.2) {
+              this.enterZone('home_interior');
+            } else {
+              this.moveTarget = new THREE.Vector3(tx, 0, tz);
+              this.pendingRadius = 1.6;
+              this.pendingInteract = () => this.enterZone('home_interior');
+            }
             return;
           }
           if (data.kind === 'fish') {
@@ -2804,6 +3310,7 @@ export class GameEngine {
         this.clampToBounds(pt);
         this.moveTarget = pt;
         this.pendingInteract = null;
+        this.pendingRadius = 0.35;
       }
     });
 
@@ -2813,15 +3320,7 @@ export class GameEngine {
       this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-      const targetRoot =
-        this.zone === 'town'
-          ? this.townZone.group
-          : this.zone === 'mine'
-            ? this.mineZone.group
-            : this.zone === 'reef'
-              ? this.reefZone.group
-              : this.world.islandGroup;
-      const hits = this.raycaster.intersectObjects(targetRoot.children, true);
+      const hits = this.raycaster.intersectObjects(this.getActiveRaycastRoot().children, true);
       const interactive = hits.find((h) => h.object.userData && h.object.userData.kind);
       this.hoveredTarget = interactive ? (interactive.object.userData as { kind: string; gx?: number; gz?: number }) : null;
       this.canvas.style.cursor = interactive ? 'pointer' : 'default';

@@ -27,7 +27,16 @@ export type ToolId =
   | 'hand'
   | 'rod';
 
-export type ZoneId = 'island' | 'town' | 'mine' | 'reef';
+export type ZoneId =
+  | 'island'
+  | 'town'
+  | 'mine'
+  | 'reef'
+  | 'home_interior'
+  | 'sari_interior'
+  | 'budi_interior'
+  | 'cafe_interior'
+  | 'maya_interior';
 
 export type NpcId = 'sari' | 'budi' | 'maya' | 'raka';
 
@@ -212,6 +221,10 @@ export interface SaveData {
   reefRewardClaimed: boolean;
   minigameBest: Partial<Record<FestivalKind, number>>;
   practiceRewardDays: Partial<Record<FestivalKind, number>>;
+  fridgeItems: Record<ItemId, number>;
+  cabinetItems: Record<ItemId, number>;
+  bathedDay: number;
+  tomorrowWeather: WeatherKind;
   totalEarnedAllTime: number;
   totalHarvested: number;
   fishCaught: number;
@@ -229,6 +242,18 @@ export type ContextActionKind =
   | 'refill'
   | 'ship'
   | 'sleep'
+  | 'enter_home'
+  | 'enter_sari'
+  | 'enter_budi'
+  | 'enter_cafe'
+  | 'enter_maya'
+  | 'exit_interior'
+  | 'bed'
+  | 'tv'
+  | 'fridge'
+  | 'bath'
+  | 'kitchen'
+  | 'cabinet'
   | 'shop'
   | 'npc'
   | 'forage'
@@ -281,6 +306,9 @@ export interface HudSnapshot {
   selectedSeed: CropId;
   seeds: Record<CropId, number>;
   items: Record<ItemId, number>;
+  fridgeItems: Record<ItemId, number>;
+  cabinetItems: Record<ItemId, number>;
+  bathedToday: boolean;
   animals: AnimalState[];
   decorations: DecorationId[];
   npcHearts: Record<NpcId, number>;

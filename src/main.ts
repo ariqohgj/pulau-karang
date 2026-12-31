@@ -16,6 +16,7 @@ const engine = new GameEngine(canvas, {
   onOpenCafe: () => hud?.openCafe(),
   onOpenFestival: () => hud?.openFestival(),
   onOpenHeartEvent: (ev) => hud?.openHeartEvent(ev),
+  onOpenHomeStation: (station) => hud?.openHomeStation(station),
   onDaySummary: (summary) => hud?.openDaySummary(summary),
 });
 
