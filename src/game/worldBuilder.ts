@@ -242,7 +242,7 @@ export function buildCropMesh(cropId: CropId, growthDays: number, ready: boolean
   return g;
 }
 
-export function buildForageMesh(itemId: 'shell' | 'coconut'): THREE.Group {
+export function buildForageMesh(itemId: 'shell' | 'coconut' | 'wood' | 'stone'): THREE.Group {
   const g = new THREE.Group();
   if (itemId === 'shell') {
     const mat = new THREE.MeshStandardMaterial({ color: 0xffadc6, roughness: 0.35 });
@@ -256,7 +256,7 @@ export function buildForageMesh(itemId: 'shell' | 'coconut'): THREE.Group {
     );
     pearl.position.set(0, 0.2, 0.06);
     g.add(fan, pearl);
-  } else {
+  } else if (itemId === 'coconut') {
     const coco = new THREE.Mesh(
       new THREE.SphereGeometry(0.24, 10, 8),
       new THREE.MeshStandardMaterial({ color: 0x8db647, roughness: 0.68 })
@@ -269,6 +269,44 @@ export function buildForageMesh(itemId: 'shell' | 'coconut'): THREE.Group {
     );
     cap.position.y = 0.41;
     g.add(coco, cap);
+  } else if (itemId === 'wood') {
+    // Tied coconut timber driftwood bundle
+    const barkMat = new THREE.MeshStandardMaterial({ color: 0x8f5b34, roughness: 0.88 });
+    const endMat = new THREE.MeshStandardMaterial({ color: 0xd9a76a, roughness: 0.78 });
+    const ropeMat = new THREE.MeshStandardMaterial({ color: 0xe6cf93, roughness: 0.9 });
+    [
+      [-0.14, 0.13, 0.02],
+      [0.14, 0.13, -0.02],
+      [0, 0.27, 0.0],
+    ].forEach(([lx, ly, rz]) => {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.78, 8), barkMat);
+      log.rotation.set(Math.PI / 2, 0, rz);
+      log.position.set(lx, ly, 0);
+      log.castShadow = true;
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 8), endMat);
+      cap.rotation.x = Math.PI / 2;
+      cap.position.set(lx, ly, 0.38);
+      g.add(log, cap);
+    });
+    const rope = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.026, 6, 12), ropeMat);
+    rope.position.set(0, 0.19, 0);
+    g.add(rope);
+  } else {
+    // Stacked coral limestone boulders
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8d9aa6, roughness: 0.9 });
+    const hiMat = new THREE.MeshStandardMaterial({ color: 0xb2bec8, roughness: 0.86 });
+    const r1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), stoneMat);
+    r1.scale.set(1.15, 0.72, 0.95);
+    r1.position.set(-0.08, 0.19, 0);
+    r1.castShadow = true;
+    const r2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), hiMat);
+    r2.scale.set(1.05, 0.76, 1.0);
+    r2.position.set(0.22, 0.15, 0.12);
+    r2.castShadow = true;
+    const r3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), hiMat);
+    r3.position.set(0.02, 0.36, -0.05);
+    r3.castShadow = true;
+    g.add(r1, r2, r3);
   }
   return g;
 }

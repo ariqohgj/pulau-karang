@@ -13,8 +13,14 @@ import {
   NPC_ORDER,
   PICKAXE_UPGRADE_COST,
   PICKAXE_UPGRADE_GOLD,
+  STONE_BUNDLE_PRICE,
+  STONE_BUNDLE_QTY,
+  STONE_BUY_PRICE,
   TOOLS,
   WATER_UPGRADE_COST,
+  WOOD_BUNDLE_PRICE,
+  WOOD_BUNDLE_QTY,
+  WOOD_BUY_PRICE,
   getEffectiveSellPrice,
 } from '../game/data';
 import {
@@ -46,7 +52,7 @@ import type { DailySummary, FestivalKind, HudSnapshot, ItemId, MinigameResult, N
 import { ITEM_ICONS, TOOL_ICONS, UI_ICONS } from './icons';
 import { getMinigameIntro, mountFestivalMinigame } from './minigames';
 
-type ShopTab = 'buy' | 'sell' | 'upgrade' | 'animals' | 'decor';
+type ShopTab = 'buy' | 'sell' | 'gifts' | 'upgrade' | 'materials' | 'animals' | 'decor';
 type BagTab = 'overview' | 'items' | 'villagers' | 'animals';
 
 export class HudController {
@@ -93,6 +99,9 @@ export class HudController {
 
   private modalBackdrop = document.getElementById('modal-backdrop')!;
   private shopModal = document.getElementById('shop-modal')!;
+  private shopTitle = document.getElementById('shop-title')!;
+  private shopSubtitle = document.getElementById('shop-subtitle')!;
+  private shopNote = document.getElementById('shop-note')!;
   private shopContent = document.getElementById('shop-content')!;
   private shopGold = document.getElementById('shop-gold')!;
   private bagModal = document.getElementById('bag-modal')!;
@@ -236,8 +245,8 @@ export class HudController {
     document.getElementById('btn-bag')!.addEventListener('click', () => this.openBag());
     document.getElementById('btn-shop')!.addEventListener('click', () => {
       if (this.latest?.zone === 'sari_interior') this.openShop('buy');
-      else if (this.latest?.zone === 'budi_interior') this.openShop('animals');
-      else this.showToast('Masuk ke Toko Bibit Sari atau Bengkel Budi di Kota Karang dulu untuk belanja!', 'info');
+      else if (this.latest?.zone === 'budi_interior') this.openShop('upgrade');
+      else this.showToast('Masuk ke Toko Bibit Sari (bibit/jual) atau Bengkel Budi (alat, bahan & ternak) dulu!', 'info');
     });
     document.getElementById('btn-audio')!.addEventListener('click', () => this.engine.toggleAudio());
     document.getElementById('btn-camera')!.addEventListener('click', () => this.engine.cycleCameraAngle());
@@ -269,7 +278,9 @@ export class HudController {
 
     document.getElementById('tab-buy')!.addEventListener('click', () => this.switchShopTab('buy'));
     document.getElementById('tab-sell')!.addEventListener('click', () => this.switchShopTab('sell'));
+    document.getElementById('tab-gifts')!.addEventListener('click', () => this.switchShopTab('gifts'));
     document.getElementById('tab-upgrade')!.addEventListener('click', () => this.switchShopTab('upgrade'));
+    document.getElementById('tab-materials')!.addEventListener('click', () => this.switchShopTab('materials'));
     document.getElementById('tab-animals')!.addEventListener('click', () => this.switchShopTab('animals'));
     document.getElementById('tab-decor')!.addEventListener('click', () => this.switchShopTab('decor'));
 
@@ -508,9 +519,16 @@ export class HudController {
     }
   }
 
-  openShop(tab: ShopTab = 'buy'): void {
+  private getAllowedShopTabs(): ShopTab[] {
+    if (this.latest?.zone === 'budi_interior') return ['upgrade', 'materials', 'animals', 'decor'];
+    return ['buy', 'sell', 'gifts'];
+  }
+
+  openShop(tab?: ShopTab): void {
+    const allowed = this.getAllowedShopTabs();
+    const targetTab = tab && allowed.includes(tab) ? tab : allowed[0];
     this.closeAllInnerModals();
-    this.activeShopTab = tab;
+    this.activeShopTab = targetTab;
     this.modalBackdrop.classList.remove('hidden');
     this.shopModal.classList.remove('hidden');
     this.engine.setPaused(true);
@@ -518,7 +536,8 @@ export class HudController {
   }
 
   private switchShopTab(tab: ShopTab): void {
-    this.activeShopTab = tab;
+    const allowed = this.getAllowedShopTabs();
+    this.activeShopTab = allowed.includes(tab) ? tab : allowed[0];
     this.renderShop();
   }
 
@@ -527,8 +546,24 @@ export class HudController {
     const s = this.latest;
     this.shopGold.textContent = `${s.gold}g`;
 
-    (['buy', 'sell', 'upgrade', 'animals', 'decor'] as ShopTab[]).forEach((t) => {
-      document.getElementById(`tab-${t}`)!.classList.toggle('active', this.activeShopTab === t);
+    const isBudi = s.zone === 'budi_interior';
+    const allowed = this.getAllowedShopTabs();
+    if (!allowed.includes(this.activeShopTab)) this.activeShopTab = allowed[0];
+
+    if (isBudi) {
+      this.shopTitle.textContent = 'Bengkel & Peternakan Budi';
+      this.shopSubtitle.textContent = 'Upgrade alat/rumah, beli kayu & batu, ternak & dekorasi';
+      this.shopNote.textContent = 'Kayu & Batu juga tumbuh tiap pagi di Kebun & Tambang';
+    } else {
+      this.shopTitle.textContent = 'Toko Bibit Sari';
+      this.shopSubtitle.textContent = 'Bibit tanaman musiman, jual hasil panen & hadiah cinta';
+      this.shopNote.textContent = 'Jual langsung di sini, atau lewat Kotak Kirim (+10%)';
+    }
+
+    (['buy', 'sell', 'gifts', 'upgrade', 'materials', 'animals', 'decor'] as ShopTab[]).forEach((t) => {
+      const btn = document.getElementById(`tab-${t}`)!;
+      btn.classList.toggle('hidden', !allowed.includes(t));
+      btn.classList.toggle('active', this.activeShopTab === t);
     });
 
     if (this.activeShopTab === 'buy') {
@@ -596,6 +631,50 @@ export class HudController {
           this.renderShop();
         });
       });
+    } else if (this.activeShopTab === 'gifts') {
+      this.shopContent.innerHTML = `
+        <div class="section-label">Hadiah Cinta &amp; Pernikahan</div>
+        <div class="shop-row romance-card">
+          <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.heart}</span></div>
+          <div class="shop-row-info">
+            <strong>Kalung Kerang (Pacaran)</strong>
+            <span>Berikan ke warga dengan ≥ ${DATING_MIN_HEARTS}♥ untuk mulai berpacaran!</span>
+          </div>
+          <div class="shop-row-actions">
+            ${
+              s.spouseId || s.datingNpcId
+                ? `<button type="button" class="btn-ghost" disabled>Sudah Berpasangan</button>`
+                : s.hasBouquet
+                  ? `<button type="button" class="btn-ghost" disabled>Di Tas</button>`
+                  : `<button type="button" class="btn-primary" id="btn-buy-bouquet">${BOUQUET_COST}g</button>`
+            }
+          </div>
+        </div>
+        <div class="shop-row romance-card">
+          <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
+          <div class="shop-row-info">
+            <strong>Bulu Biru Karang (Menikah)</strong>
+            <span>Lamar warga dengan ≥ ${MARRIAGE_MIN_HEARTS}♥ (syarat Rumah Lv.3 Resort Karang Agung)!</span>
+          </div>
+          <div class="shop-row-actions">
+            ${
+              s.spouseId
+                ? `<button type="button" class="btn-ghost" disabled>Sudah Menikah ♥</button>`
+                : s.hasBlueFeather
+                  ? `<button type="button" class="btn-ghost" disabled>Di Tas</button>`
+                  : `<button type="button" class="btn-secondary" id="btn-buy-feather">${BLUE_FEATHER_COST}g</button>`
+            }
+          </div>
+        </div>`;
+
+      document.getElementById('btn-buy-bouquet')?.addEventListener('click', () => {
+        this.engine.buyBouquet();
+        this.renderShop();
+      });
+      document.getElementById('btn-buy-feather')?.addEventListener('click', () => {
+        this.engine.buyBlueFeather();
+        this.renderShop();
+      });
     } else if (this.activeShopTab === 'upgrade') {
       const nextHouse = HOUSE_UPGRADES.find((h) => h.level === s.houseLevel + 1);
       const houseHtml = nextHouse
@@ -645,39 +724,6 @@ export class HudController {
           <div class="shop-row-actions">
             ${s.pickaxeUpgraded ? `<button type="button" class="btn-ghost" disabled>Dimiliki</button>` : `<button type="button" class="btn-secondary" id="btn-upg-pick">Upgrade</button>`}
           </div>
-        </div>
-        <div class="section-label">Hadiah Cinta &amp; Pernikahan</div>
-        <div class="shop-row">
-          <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.heart}</span></div>
-          <div class="shop-row-info">
-            <strong>Kalung Kerang (Pacaran)</strong>
-            <span>Berikan ke warga dengan ≥ ${DATING_MIN_HEARTS}♥ untuk mulai berpacaran!</span>
-          </div>
-          <div class="shop-row-actions">
-            ${
-              s.spouseId || s.datingNpcId
-                ? `<button type="button" class="btn-ghost" disabled>Sudah Berpasangan</button>`
-                : s.hasBouquet
-                  ? `<button type="button" class="btn-ghost" disabled>Di Tas</button>`
-                  : `<button type="button" class="btn-primary" id="btn-buy-bouquet">${BOUQUET_COST}g</button>`
-            }
-          </div>
-        </div>
-        <div class="shop-row">
-          <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
-          <div class="shop-row-info">
-            <strong>Bulu Biru Karang (Menikah)</strong>
-            <span>Lamar warga dengan ≥ ${MARRIAGE_MIN_HEARTS}♥ (syarat Rumah Lv.3 Resort Karang Agung)!</span>
-          </div>
-          <div class="shop-row-actions">
-            ${
-              s.spouseId
-                ? `<button type="button" class="btn-ghost" disabled>Sudah Menikah ♥</button>`
-                : s.hasBlueFeather
-                  ? `<button type="button" class="btn-ghost" disabled>Di Tas</button>`
-                  : `<button type="button" class="btn-secondary" id="btn-buy-feather">${BLUE_FEATHER_COST}g</button>`
-            }
-          </div>
         </div>`;
 
       document.getElementById('btn-upg-house')?.addEventListener('click', () => {
@@ -696,13 +742,46 @@ export class HudController {
         this.engine.upgradePickaxe();
         this.renderShop();
       });
-      document.getElementById('btn-buy-bouquet')?.addEventListener('click', () => {
-        this.engine.buyBouquet();
-        this.renderShop();
-      });
-      document.getElementById('btn-buy-feather')?.addEventListener('click', () => {
-        this.engine.buyBlueFeather();
-        this.renderShop();
+    } else if (this.activeShopTab === 'materials') {
+      this.shopContent.innerHTML = `
+        <div class="stats-strip">
+          <div class="stat-box"><strong>${s.items.wood}</strong><span>Kayu Kelapa</span></div>
+          <div class="stat-box"><strong>${s.items.stone}</strong><span>Batu Karang</span></div>
+          <div class="stat-box"><strong>${s.items.iron_ore + s.items.gold_ore}</strong><span>Total Bijih</span></div>
+        </div>
+        <div class="trend-banner">
+          <span>Grinding Gratis: Pungut kayu/batu di pinggir Kebun tiap pagi (+1), potong ranting/batu ladang (+2), &amp; tambang (+2–3 Batu, bijih +1 Batu).</span>
+        </div>
+        <div class="section-label">Beli Bahan Bangunan</div>
+        <div class="shop-row">
+          <div class="shop-row-icon"><span class="icon-slot icon-md">${ITEM_ICONS.wood}</span></div>
+          <div class="shop-row-info">
+            <strong>Kayu Kelapa</strong>
+            <span>Bahan upgrade rumah &amp; dekorasi kayu. Dimiliki: ${s.items.wood}</span>
+          </div>
+          <div class="shop-row-actions">
+            <button type="button" class="btn-primary" data-buy-mat="wood" data-bundle="0">1× (${WOOD_BUY_PRICE}g)</button>
+            <button type="button" class="btn-ghost" data-buy-mat="wood" data-bundle="1">${WOOD_BUNDLE_QTY}× (${WOOD_BUNDLE_PRICE}g)</button>
+          </div>
+        </div>
+        <div class="shop-row">
+          <div class="shop-row-icon"><span class="icon-slot icon-md">${ITEM_ICONS.stone}</span></div>
+          <div class="shop-row-info">
+            <strong>Batu Karang</strong>
+            <span>Bahan upgrade rumah &amp; dekorasi batu. Dimiliki: ${s.items.stone}</span>
+          </div>
+          <div class="shop-row-actions">
+            <button type="button" class="btn-secondary" data-buy-mat="stone" data-bundle="0">1× (${STONE_BUY_PRICE}g)</button>
+            <button type="button" class="btn-ghost" data-buy-mat="stone" data-bundle="1">${STONE_BUNDLE_QTY}× (${STONE_BUNDLE_PRICE}g)</button>
+          </div>
+        </div>`;
+
+      this.shopContent.querySelectorAll('[data-buy-mat]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const el = btn as HTMLButtonElement;
+          this.engine.buyMaterial(el.dataset.buyMat as 'wood' | 'stone', el.dataset.bundle === '1');
+          this.renderShop();
+        });
       });
     } else if (this.activeShopTab === 'animals') {
       this.shopContent.innerHTML =
@@ -736,7 +815,7 @@ export class HudController {
           <div class="shop-row-info">
             <strong>${d.name}</strong>
             <span>${d.description}</span>
-            <span>Syarat: ${d.price}g${d.woodCost ? `, ${d.woodCost} Kayu` : ''}${d.stoneCost ? `, ${d.stoneCost} Batu` : ''}</span>
+            <span>Syarat: ${d.price}g${d.woodCost ? `, ${d.woodCost} Kayu (${s.items.wood})` : ''}${d.stoneCost ? `, ${d.stoneCost} Batu (${s.items.stone})` : ''}</span>
           </div>
           <div class="shop-row-actions">
             ${owned ? `<button type="button" class="btn-ghost" disabled>Terpasang</button>` : `<button type="button" class="btn-leaf" data-buy-decor="${d.id}">Pasang</button>`}
@@ -995,7 +1074,7 @@ export class HudController {
       if (zone === 'sari_interior') {
         actionBtns.push(`<button type="button" class="btn-primary" id="dlg-buy">Bibit</button>`);
         actionBtns.push(`<button type="button" class="btn-leaf" id="dlg-sell">Jual</button>`);
-        actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-upg">Alat &amp; Rumah</button>`);
+        actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-gifts">Hadiah Cinta</button>`);
       } else {
         const st = getShopOpenStatus('sari', this.latest.day, curMins, festName);
         if (st.open) {
@@ -1007,7 +1086,9 @@ export class HudController {
     } else if (npcId === 'budi') {
       if (zone === 'budi_interior') {
         actionBtns.push(`<button type="button" class="btn-primary" id="dlg-upg">Alat &amp; Rumah</button>`);
-        actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-ani">Beli Ternak</button>`);
+        actionBtns.push(`<button type="button" class="btn-leaf" id="dlg-mat">Kayu &amp; Batu</button>`);
+        actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-ani">Ternak</button>`);
+        actionBtns.push(`<button type="button" class="btn-ghost" id="dlg-decor">Dekorasi</button>`);
       } else {
         const st = getShopOpenStatus('budi', this.latest.day, curMins, festName);
         if (st.open) {
@@ -1074,8 +1155,11 @@ export class HudController {
     });
     document.getElementById('dlg-buy')?.addEventListener('click', () => this.openShop('buy'));
     document.getElementById('dlg-sell')?.addEventListener('click', () => this.openShop('sell'));
+    document.getElementById('dlg-gifts')?.addEventListener('click', () => this.openShop('gifts'));
     document.getElementById('dlg-upg')?.addEventListener('click', () => this.openShop('upgrade'));
+    document.getElementById('dlg-mat')?.addEventListener('click', () => this.openShop('materials'));
     document.getElementById('dlg-ani')?.addEventListener('click', () => this.openShop('animals'));
+    document.getElementById('dlg-decor')?.addEventListener('click', () => this.openShop('decor'));
     document.getElementById('dlg-cafe')?.addEventListener('click', () => this.openCafe());
     document.getElementById('dlg-cook-practice')?.addEventListener('click', () => this.openFestival('cooking', true));
     document.getElementById('dlg-boat-practice')?.addEventListener('click', () => this.openFestival('boat', true));

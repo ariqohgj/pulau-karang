@@ -15,7 +15,13 @@ import {
   NPC_ORDER,
   PICKAXE_UPGRADE_COST,
   PICKAXE_UPGRADE_GOLD,
+  STONE_BUNDLE_PRICE,
+  STONE_BUNDLE_QTY,
+  STONE_BUY_PRICE,
   WATER_UPGRADE_COST,
+  WOOD_BUNDLE_PRICE,
+  WOOD_BUNDLE_QTY,
+  WOOD_BUY_PRICE,
   createEmptyItems,
   createInitialAnimals,
   createInitialForages,
@@ -142,7 +148,7 @@ export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
   onPopup: (text: string, screenX: number, screenY: number, color?: string) => void;
   onToast: (message: string, kind?: 'info' | 'success' | 'warn') => void;
-  onOpenShop: (initialTab?: 'buy' | 'sell' | 'upgrade' | 'animals' | 'decor') => void;
+  onOpenShop: (initialTab?: 'buy' | 'sell' | 'gifts' | 'upgrade' | 'materials' | 'animals' | 'decor') => void;
   onOpenNpcDialog: (npcId: NpcId, text: string, activityLabel?: string) => void;
   onNpcBubbles: (bubbles: { npcId: string; text: string; sx: number; sy: number }[]) => void;
   onOpenCafe: () => void;
@@ -748,6 +754,29 @@ export class GameEngine {
     this.audio.playCoin();
     this.persistSave();
     this.cb.onToast(`Membeli ${qty}× bibit ${CROPS[cropId].name}!`, 'success');
+    this.emitHud();
+    return true;
+  }
+
+  buyMaterial(item: 'wood' | 'stone', isBundle: boolean): boolean {
+    const qty = isBundle ? (item === 'wood' ? WOOD_BUNDLE_QTY : STONE_BUNDLE_QTY) : 1;
+    const cost = isBundle
+      ? item === 'wood'
+        ? WOOD_BUNDLE_PRICE
+        : STONE_BUNDLE_PRICE
+      : item === 'wood'
+        ? WOOD_BUY_PRICE
+        : STONE_BUY_PRICE;
+    if (this.state.gold < cost) {
+      this.audio.playError();
+      this.cb.onToast(`Emas belum cukup — butuh ${cost}g.`, 'warn');
+      return false;
+    }
+    this.state.gold -= cost;
+    this.state.items[item] += qty;
+    this.audio.playCoin();
+    this.persistSave();
+    this.cb.onToast(`Membeli ${qty}× ${ITEMS[item].name} (-${cost}g)!`, 'success');
     this.emitHud();
     return true;
   }
@@ -1440,107 +1469,28 @@ export class GameEngine {
     return count;
   }
 
-  // ---- Primary Contextual Action ----
+  // ---- Primary Contextual Action (100% synced with facing-aware getContextPrompt!) ----
   triggerPrimaryAction(): void {
     this.audio.unlock();
     if (!this.started || this.paused || this.transitioning) return;
 
-    if (this.zone === 'town') {
-      this.triggerTownAction();
+    const resolved = this.resolveActionTarget();
+    if (resolved) {
+      resolved.run();
       return;
     }
-    if (this.zone === 'plaza') {
-      this.triggerPlazaAction();
-      return;
-    }
-    if (this.zone === 'beach') {
-      this.triggerBeachAction();
-      return;
-    }
-    if (this.zone === 'home_interior') {
-      this.triggerHomeInteriorAction();
+
+    if (this.zone === 'island' && this.state.selectedTool === 'rod' && this.player.root.position.z > 11.5) {
+      this.startFishing();
       return;
     }
     if (
-      this.zone === 'sari_interior' ||
-      this.zone === 'budi_interior' ||
-      this.zone === 'cafe_interior' ||
-      this.zone === 'maya_interior'
+      this.zone === 'island' ||
+      this.zone === 'town' ||
+      this.zone === 'plaza' ||
+      this.zone === 'beach' ||
+      this.zone === 'mine'
     ) {
-      this.triggerShopInteriorAction();
-      return;
-    }
-    if (this.zone === 'mine') {
-      this.triggerMineAction();
-      return;
-    }
-    if (this.zone === 'reef') {
-      this.triggerReefAction();
-      return;
-    }
-
-    if (this.fishingPhase === 'bite') {
-      this.completeFishingCatch();
-      return;
-    }
-    if (this.fishingPhase === 'waiting') {
-      this.cancelFishing();
-      this.cb.onToast('Pancing ditarik.', 'info');
-      return;
-    }
-
-    const pos = this.player.root.position;
-
-    // Forage
-    const forage = this.findNearestForage(2.2);
-    if (forage) {
-      this.collectForage(forage.id);
-      return;
-    }
-
-    // Animals
-    const nearAnimal = this.findNearestAnimal(2.2);
-    if (nearAnimal) {
-      this.interactWithAnimal(nearAnimal.id);
-      return;
-    }
-
-    // Farm POIs
-    if (pos.distanceTo(POIS.eastBridge) < 2.8) {
-      this.enterZone('town');
-      return;
-    }
-    if (pos.distanceTo(POIS.feedTrough) < 2.2) {
-      this.feedAllAnimals();
-      return;
-    }
-    if (pos.distanceTo(POIS.shippingBin) < 2.3) {
-      this.shipAllInventory();
-      return;
-    }
-    if (pos.distanceTo(POIS.well) < 2.4) {
-      this.refillWateringCan();
-      return;
-    }
-    if (pos.distanceTo(POIS.houseDoor) < 2.6) {
-      this.enterZone('home_interior');
-      return;
-    }
-    if (pos.distanceTo(POIS.dockEnd) < 2.9 && (this.state.selectedTool === 'rod' || pos.z > 13.4)) {
-      this.selectTool('rod');
-      this.startFishing();
-      return;
-    }
-
-    const targetPlot = this.getTargetedPlot();
-    if (targetPlot) {
-      this.interactWithPlot(targetPlot);
-      return;
-    }
-
-    if (this.state.selectedTool === 'rod' && pos.z > 11.5) {
-      this.startFishing();
-    } else {
       this.player.triggerSwing();
     }
   }
@@ -1557,54 +1507,6 @@ export class GameEngine {
             : npcId === 'nando'
               ? this.townZone.nando
               : this.townZone.raka;
-  }
-
-  private triggerTownAction(): void {
-    const pos = this.player.root.position;
-    if (pos.distanceTo(TOWN_POIS.westBridge) < 3.0) {
-      this.enterZone('island');
-      return;
-    }
-    if (pos.distanceTo(TOWN_POIS.eastGate) < 3.0) {
-      this.enterZone('plaza');
-      return;
-    }
-    if (pos.distanceTo(TOWN_POIS.southBeach) < 2.8) {
-      this.enterZone('beach');
-      return;
-    }
-    if (pos.distanceTo(TOWN_POIS.mineEntrance) < 3.2) {
-      this.enterZone('mine');
-      return;
-    }
-    if (pos.distanceTo(TOWN_POIS.diveBuoy) < 3.2) {
-      this.enterZone('reef');
-      return;
-    }
-    // Entering town buildings ("kedalem dlu"!)
-    if (pos.distanceTo(new THREE.Vector3(-6.8, 0, -3.2)) < 2.4) {
-      this.enterZone('sari_interior');
-      return;
-    }
-    if (pos.distanceTo(new THREE.Vector3(7.2, 0, -3.3)) < 2.4) {
-      this.enterZone('budi_interior');
-      return;
-    }
-    if (pos.distanceTo(new THREE.Vector3(4.6, 0, 3.6)) < 2.2) {
-      this.enterZone('cafe_interior');
-      return;
-    }
-    if (pos.distanceTo(new THREE.Vector3(-9.2, 0, 7.6)) < 2.7) {
-      this.enterZone('maya_interior');
-      return;
-    }
-    for (const id of NPC_ORDER) {
-      if (pos.distanceTo(this.getNpcRig(id).root.position) < 2.6) {
-        this.interactWithNpc(id);
-        return;
-      }
-    }
-    this.player.triggerSwing();
   }
 
   private openPlazaStageEvent(): void {
@@ -1630,130 +1532,6 @@ export class GameEngine {
       this.cb.onOpenFestival(fest.kind, false);
     } else {
       this.cb.onOpenFestival(this.state.day % 2 === 0 ? 'boat' : 'swim', true);
-    }
-  }
-
-  private triggerPlazaAction(): void {
-    const pos = this.player.root.position;
-    if (pos.distanceTo(PLAZA_POIS.westGate) < 2.8) {
-      this.enterZone('town');
-      return;
-    }
-    if (pos.distanceTo(PLAZA_POIS.stage) < 3.8) {
-      this.audio.playClick();
-      this.openPlazaStageEvent();
-      return;
-    }
-    for (const id of NPC_ORDER) {
-      if (pos.distanceTo(this.plazaZone.npcs[id].root.position) < 2.4) {
-        this.interactWithNpc(id);
-        return;
-      }
-    }
-    this.player.triggerSwing();
-  }
-
-  private triggerBeachAction(): void {
-    const pos = this.player.root.position;
-    if (pos.distanceTo(BEACH_POIS.northGate) < 2.8) {
-      this.enterZone('town');
-      return;
-    }
-    if (pos.distanceTo(BEACH_POIS.swimStart) < 3.6 || pos.distanceTo(BEACH_POIS.lifeguard) < 2.8) {
-      this.audio.playClick();
-      this.openBeachSwimEvent();
-      return;
-    }
-    for (const id of NPC_ORDER) {
-      if (pos.distanceTo(this.beachZone.npcs[id].root.position) < 2.4) {
-        this.interactWithNpc(id);
-        return;
-      }
-    }
-    this.player.triggerSwing();
-  }
-
-  private triggerHomeInteriorAction(): void {
-    const pos = this.player.root.position;
-    if (pos.distanceTo(HOME_POIS.exitDoor) < 2.0) {
-      this.enterZone('island');
-      return;
-    }
-    if (pos.distanceTo(HOME_POIS.bed) < 2.2) {
-      this.sleepToNextDay();
-      return;
-    }
-    if (pos.distanceTo(HOME_POIS.tv) < 1.95) {
-      this.audio.playClick();
-      this.cb.onOpenHomeStation('tv');
-      return;
-    }
-    if (this.state.houseLevel >= 2 && pos.distanceTo(HOME_POIS.fridge) < 2.1) {
-      this.audio.playClick();
-      this.cb.onOpenHomeStation('fridge');
-      return;
-    }
-    if (this.state.houseLevel >= 2 && pos.distanceTo(HOME_POIS.bath) < 2.25) {
-      this.useBath();
-      return;
-    }
-    if (this.state.houseLevel >= 3 && pos.distanceTo(HOME_POIS.kitchen) < 2.2) {
-      this.audio.playClick();
-      this.cb.onOpenHomeStation('kitchen');
-      return;
-    }
-    if (this.state.houseLevel >= 3 && pos.distanceTo(HOME_POIS.cabinet) < 2.0) {
-      this.audio.playClick();
-      this.cb.onOpenHomeStation('cabinet');
-      return;
-    }
-    if (this.state.spouseId && pos.distanceTo(HOME_POIS.spouse) < 2.2) {
-      this.interactWithNpc(this.state.spouseId);
-      return;
-    }
-  }
-
-  private triggerShopInteriorAction(): void {
-    const pos = this.player.root.position;
-    if (pos.distanceTo(SHOP_INTERIOR_POIS.exitDoor) < 2.0) {
-      this.enterZone('town');
-      return;
-    }
-    if (pos.distanceTo(SHOP_INTERIOR_POIS.counter) < 2.8) {
-      if (this.zone === 'sari_interior') this.interactWithNpc('sari');
-      else if (this.zone === 'budi_interior') this.interactWithNpc('budi');
-      else if (this.zone === 'cafe_interior') this.interactWithNpc('raka');
-      else if (this.zone === 'maya_interior') this.interactWithNpc('maya');
-    }
-  }
-
-  private triggerMineAction(): void {
-    const pos = this.player.root.position;
-    if (pos.distanceTo(MINE_POIS.exitLadder) < 2.4) {
-      this.enterZone('town');
-      return;
-    }
-    if (pos.distanceTo(MINE_POIS.downLadder) < 2.4) {
-      this.descendMineFloor();
-      return;
-    }
-    const near = this.findNearestMineNode(2.4);
-    if (near) {
-      this.hitMineNode(near.id);
-    } else {
-      this.player.triggerSwing();
-    }
-  }
-
-  private triggerReefAction(): void {
-    const pos = this.player.root.position;
-    if (pos.distanceTo(REEF_POIS.surfaceBuoy) < 2.6) {
-      this.enterZone('town');
-      return;
-    }
-    const near = this.findNearestReefNode(2.4);
-    if (near) {
-      this.interactReefNode(near.id);
     }
   }
 
@@ -1825,8 +1603,14 @@ export class GameEngine {
       const bonus = this.state.pickaxeUpgraded ? 2 : 1;
       const dropItem: ItemId =
         node.kind === 'crystal' ? 'crystal' : node.kind === 'gold' ? 'gold_ore' : node.kind === 'iron' ? 'iron_ore' : 'stone';
-      this.state.items[dropItem] += bonus;
-      this.popupAtWorld(`+${bonus} ${ITEMS[dropItem].name}`, node.x, 1.4, node.z, '#ffe47a');
+      const qty = dropItem === 'stone' ? (this.state.pickaxeUpgraded ? 3 : 2) : bonus;
+      this.state.items[dropItem] += qty;
+      if (dropItem !== 'stone') {
+        this.state.items.stone += 1;
+        this.popupAtWorld(`+${qty} ${ITEMS[dropItem].name} & +1 Batu`, node.x, 1.4, node.z, '#ffe47a');
+      } else {
+        this.popupAtWorld(`+${qty} ${ITEMS[dropItem].name}`, node.x, 1.4, node.z, '#dce4ec');
+      }
       this.syncMineNodes();
       this.persistSave();
     }
@@ -1977,6 +1761,43 @@ export class GameEngine {
       }
       this.world.feedHayMesh.visible = false;
 
+      // Daily regrowth of wild coconut twigs (Kayu) & coral stones (Batu) on untilled grass plots
+      let twigCount = 0;
+      let stoneCount = 0;
+      let weedCount = 0;
+      const openPlots: PlotState[] = [];
+      for (const p of this.state.plots) {
+        if (p.obstacle === 'twig') twigCount++;
+        else if (p.obstacle === 'stone') stoneCount++;
+        else if (p.obstacle === 'weed') weedCount++;
+        else if (!p.tilled && !p.cropId) openPlots.push(p);
+      }
+      // Shuffle open plots, preferring outer rows/cols first so center stays tidy
+      openPlots.sort((a, b) => {
+        const edgeA = a.gx === 0 || a.gx === 7 || a.gz === 0 || a.gz === 5 ? 0 : 1;
+        const edgeB = b.gx === 0 || b.gx === 7 || b.gz === 0 || b.gz === 5 ? 0 : 1;
+        return edgeA - edgeB + (Math.random() - 0.5) * 0.8;
+      });
+      let spawnBudget = 4;
+      for (const p of openPlots) {
+        if (spawnBudget <= 0) break;
+        if (twigCount < 6) {
+          p.obstacle = 'twig';
+          twigCount++;
+          spawnBudget--;
+        } else if (stoneCount < 6) {
+          p.obstacle = 'stone';
+          stoneCount++;
+          spawnBudget--;
+        } else if (weedCount < 3) {
+          p.obstacle = 'weed';
+          weedCount++;
+          spawnBudget--;
+        } else {
+          break;
+        }
+      }
+
       // Respawn beach foraging & reset cave/reef treasures
       this.state.forages = createInitialForages();
       this.state.mineFloor = 1;
@@ -2104,21 +1925,21 @@ export class GameEngine {
 
     if (plot.obstacle !== 'none') {
       if (plot.obstacle === 'stone' && (this.state.selectedTool === 'hammer' || this.state.selectedTool === 'hand')) {
-        if (!this.spendStamina(3)) return;
+        if (!this.spendStamina(2)) return;
         plot.obstacle = 'none';
-        this.state.items.stone += 1;
+        this.state.items.stone += 2;
         this.player.triggerSwing();
         this.audio.playRock();
         this.spawnBurst(worldPos.x, 0.35, worldPos.z, 0xb6c0c9, 10, 3.8);
-        this.popupAtWorld('+1 Batu', worldPos.x, 1.1, worldPos.z, '#dce4ec');
+        this.popupAtWorld('+2 Batu', worldPos.x, 1.1, worldPos.z, '#dce4ec');
       } else if (plot.obstacle === 'twig' && (this.state.selectedTool === 'axe' || this.state.selectedTool === 'hand')) {
-        if (!this.spendStamina(3)) return;
+        if (!this.spendStamina(2)) return;
         plot.obstacle = 'none';
-        this.state.items.wood += 1;
+        this.state.items.wood += 2;
         this.player.triggerSwing();
         this.audio.playChop();
         this.spawnBurst(worldPos.x, 0.35, worldPos.z, 0xb37a4c, 10, 3.8);
-        this.popupAtWorld('+1 Kayu', worldPos.x, 1.1, worldPos.z, '#f0c38e');
+        this.popupAtWorld('+2 Kayu', worldPos.x, 1.1, worldPos.z, '#f0c38e');
       } else if (plot.obstacle === 'weed') {
         if (!this.spendStamina(1)) return;
         plot.obstacle = 'none';
@@ -2282,42 +2103,35 @@ export class GameEngine {
     this.emitHud();
   }
 
-  // ---- Finders ----
-  private findNearestForage(maxDist: number) {
-    let best: { id: string; dist: number } | null = null;
-    for (const f of this.state.forages) {
-      if (f.collected) continue;
-      const dist = Math.hypot(this.player.root.position.x - f.x, this.player.root.position.z - f.z);
-      if (dist <= maxDist && (!best || dist < best.dist)) best = { id: f.id, dist };
-    }
-    return best;
+  // ---- Facing-Direction-Aware Interaction Resolver ----
+  private facingDot(tx: number, tz: number): number {
+    const dx = tx - this.player.root.position.x;
+    const dz = tz - this.player.root.position.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.08) return 1;
+    const fwdX = Math.sin(this.player.root.rotation.y);
+    const fwdZ = Math.cos(this.player.root.rotation.y);
+    return (dx / len) * fwdX + (dz / len) * fwdZ;
   }
 
-  private findNearestAnimal(maxDist: number) {
-    let best: { id: string; dist: number } | null = null;
-    for (const rig of this.animalRigs.values()) {
-      const dist = Math.hypot(this.player.root.position.x - rig.root.position.x, this.player.root.position.z - rig.root.position.z);
-      if (dist <= maxDist && (!best || dist < best.dist)) best = { id: rig.id, dist };
-    }
-    return best;
-  }
-
-  private findNearestMineNode(maxDist: number) {
-    let best: { id: string; dist: number } | null = null;
-    for (const n of this.mineNodes) {
-      if (n.broken) continue;
-      const dist = Math.hypot(this.player.root.position.x - n.x, this.player.root.position.z - n.z);
-      if (dist <= maxDist && (!best || dist < best.dist)) best = { id: n.id, dist };
-    }
-    return best;
-  }
-
-  private findNearestReefNode(maxDist: number) {
-    let best: { id: string; dist: number } | null = null;
-    for (const n of this.reefNodes) {
-      if (n.cleared) continue;
-      const dist = Math.hypot(this.player.root.position.x - n.x, this.player.root.position.z - n.z);
-      if (dist <= maxDist && (!best || dist < best.dist)) best = { id: n.id, dist };
+  private pickFacingCandidate<
+    T extends { x: number; z: number; maxDist: number; minDot?: number; priorityBias?: number }
+  >(candidates: T[]): T | null {
+    const pos = this.player.root.position;
+    let best: T | null = null;
+    let bestScore = Infinity;
+    for (const c of candidates) {
+      const dist = Math.hypot(pos.x - c.x, pos.z - c.z);
+      if (dist > c.maxDist) continue;
+      const dot = this.facingDot(c.x, c.z);
+      const minDot = c.minDot ?? 0.25;
+      // Ignore targets behind or far off to the player's side unless standing right on top
+      if (dist > 0.45 && dot < minDot) continue;
+      const score = dist - dot * 1.25 - (c.priorityBias ?? 0);
+      if (score < bestScore) {
+        bestScore = score;
+        best = c;
+      }
     }
     return best;
   }
@@ -2331,29 +2145,117 @@ export class GameEngine {
     return under ? this.plotMap.get(`${under.gx},${under.gz}`) ?? null : null;
   }
 
-  private getContextPrompt(): ContextPrompt {
-    const pos = this.player.root.position;
+  private resolveActionTarget(): { prompt: ContextPrompt; run: () => void } | null {
+    type Candidate = {
+      x: number;
+      z: number;
+      maxDist: number;
+      minDot?: number;
+      priorityBias?: number;
+      prompt: ContextPrompt;
+      run: () => void;
+    };
+    const candidates: Candidate[] = [];
+
     if (this.zone === 'home_interior') {
-      if (pos.distanceTo(HOME_POIS.exitDoor) < 2.0) return { kind: 'exit_interior', label: 'Keluar ke Kebun', shortLabel: 'Keluar' };
-      if (pos.distanceTo(HOME_POIS.bed) < 2.2) return { kind: 'bed', label: 'Tidur di Kasur & Ganti Hari', shortLabel: 'Tidur' };
-      if (pos.distanceTo(HOME_POIS.tv) < 1.95) return { kind: 'tv', label: 'Nonton TV (Cuaca & Pasar Besok)', shortLabel: 'TV' };
-      if (this.state.houseLevel >= 2 && pos.distanceTo(HOME_POIS.fridge) < 2.1)
-        return { kind: 'fridge', label: 'Buka Kulkas (Simpan Bahan)', shortLabel: 'Kulkas' };
-      if (this.state.houseLevel >= 2 && pos.distanceTo(HOME_POIS.bath) < 2.25)
-        return {
-          kind: 'bath',
-          label: this.state.bathedDay === this.state.day ? 'Kamar Mandi (Sudah mandi hari ini)' : 'Mandi Hangat (+45 Stamina)',
-          shortLabel: 'Mandi',
-        };
-      if (this.state.houseLevel >= 3 && pos.distanceTo(HOME_POIS.kitchen) < 2.2)
-        return { kind: 'kitchen', label: 'Dapur (Masak Hidangan)', shortLabel: 'Masak' };
-      if (this.state.houseLevel >= 3 && pos.distanceTo(HOME_POIS.cabinet) < 2.0)
-        return { kind: 'cabinet', label: 'Lemari Barang Berharga', shortLabel: 'Lemari' };
-      if (this.state.spouseId && pos.distanceTo(HOME_POIS.spouse) < 2.2) {
-        const name = NPCS[this.state.spouseId].name;
-        return { kind: 'spouse', label: `${name} · Pasangan Hidup ♥`, shortLabel: name };
+      candidates.push(
+        {
+          x: HOME_POIS.exitDoor.x,
+          z: HOME_POIS.exitDoor.z,
+          maxDist: 2.1,
+          minDot: 0.35,
+          prompt: { kind: 'exit_interior', label: 'Keluar ke Kebun', shortLabel: 'Keluar' },
+          run: () => this.enterZone('island'),
+        },
+        {
+          x: HOME_POIS.bed.x,
+          z: HOME_POIS.bed.z,
+          maxDist: 2.3,
+          minDot: 0.2,
+          prompt: { kind: 'bed', label: 'Tidur di Kasur & Ganti Hari', shortLabel: 'Tidur' },
+          run: () => this.sleepToNextDay(),
+        },
+        {
+          x: HOME_POIS.tv.x,
+          z: HOME_POIS.tv.z,
+          maxDist: 2.05,
+          minDot: 0.2,
+          prompt: { kind: 'tv', label: 'Nonton TV (Cuaca & Pasar Besok)', shortLabel: 'TV' },
+          run: () => {
+            this.audio.playClick();
+            this.cb.onOpenHomeStation('tv');
+          },
+        }
+      );
+      if (this.state.houseLevel >= 2) {
+        candidates.push(
+          {
+            x: HOME_POIS.fridge.x,
+            z: HOME_POIS.fridge.z,
+            maxDist: 2.2,
+            minDot: 0.2,
+            prompt: { kind: 'fridge', label: 'Buka Kulkas (Simpan Bahan)', shortLabel: 'Kulkas' },
+            run: () => {
+              this.audio.playClick();
+              this.cb.onOpenHomeStation('fridge');
+            },
+          },
+          {
+            x: HOME_POIS.bath.x,
+            z: HOME_POIS.bath.z,
+            maxDist: 2.35,
+            minDot: 0.2,
+            prompt: {
+              kind: 'bath',
+              label:
+                this.state.bathedDay === this.state.day
+                  ? 'Kamar Mandi (Sudah mandi hari ini)'
+                  : 'Mandi Hangat (+45 Stamina)',
+              shortLabel: 'Mandi',
+            },
+            run: () => this.useBath(),
+          }
+        );
       }
-      return { kind: 'none', label: '', shortLabel: 'Aksi' };
+      if (this.state.houseLevel >= 3) {
+        candidates.push(
+          {
+            x: HOME_POIS.kitchen.x,
+            z: HOME_POIS.kitchen.z,
+            maxDist: 2.3,
+            minDot: 0.2,
+            prompt: { kind: 'kitchen', label: 'Dapur (Masak Hidangan)', shortLabel: 'Masak' },
+            run: () => {
+              this.audio.playClick();
+              this.cb.onOpenHomeStation('kitchen');
+            },
+          },
+          {
+            x: HOME_POIS.cabinet.x,
+            z: HOME_POIS.cabinet.z,
+            maxDist: 2.1,
+            minDot: 0.2,
+            prompt: { kind: 'cabinet', label: 'Lemari Barang Berharga', shortLabel: 'Lemari' },
+            run: () => {
+              this.audio.playClick();
+              this.cb.onOpenHomeStation('cabinet');
+            },
+          }
+        );
+      }
+      if (this.state.spouseId) {
+        const spId = this.state.spouseId;
+        const name = NPCS[spId].name;
+        candidates.push({
+          x: HOME_POIS.spouse.x,
+          z: HOME_POIS.spouse.z,
+          maxDist: 2.3,
+          minDot: 0.2,
+          prompt: { kind: 'spouse', label: `${name} · Pasangan Hidup ♥`, shortLabel: name },
+          run: () => this.interactWithNpc(spId),
+        });
+      }
+      return this.pickFacingCandidate(candidates);
     }
 
     if (
@@ -2362,153 +2264,465 @@ export class GameEngine {
       this.zone === 'cafe_interior' ||
       this.zone === 'maya_interior'
     ) {
-      if (pos.distanceTo(SHOP_INTERIOR_POIS.exitDoor) < 2.0) return { kind: 'exit_interior', label: 'Keluar ke Kota Karang', shortLabel: 'Keluar' };
-      if (pos.distanceTo(SHOP_INTERIOR_POIS.counter) < 2.8) {
-        if (this.zone === 'sari_interior') return { kind: 'shop', label: 'Toko Bibit Sari (Beli / Jual)', shortLabel: 'Toko' };
-        if (this.zone === 'budi_interior') return { kind: 'npc', label: 'Bengkel Budi (Upgrade & Ternak)', shortLabel: 'Budi' };
-        if (this.zone === 'cafe_interior') return { kind: 'cafe', label: 'Pesan di Kafe Kelapa (Raka)', shortLabel: 'Kafe' };
-        return { kind: 'npc', label: 'Bicara dengan Maya', shortLabel: 'Maya' };
-      }
-      return { kind: 'none', label: '', shortLabel: 'Aksi' };
+      const z = this.zone;
+      candidates.push(
+        {
+          x: SHOP_INTERIOR_POIS.exitDoor.x,
+          z: SHOP_INTERIOR_POIS.exitDoor.z,
+          maxDist: 2.1,
+          minDot: 0.35,
+          prompt: { kind: 'exit_interior', label: 'Keluar ke Kota Karang', shortLabel: 'Keluar' },
+          run: () => this.enterZone('town'),
+        },
+        {
+          x: SHOP_INTERIOR_POIS.counter.x,
+          z: SHOP_INTERIOR_POIS.counter.z,
+          maxDist: 2.9,
+          minDot: 0.2,
+          prompt:
+            z === 'sari_interior'
+              ? { kind: 'shop', label: 'Toko Bibit Sari (Bibit, Jual & Hadiah)', shortLabel: 'Toko' }
+              : z === 'budi_interior'
+                ? { kind: 'npc', label: 'Bengkel Budi (Alat, Bahan & Ternak)', shortLabel: 'Budi' }
+                : z === 'cafe_interior'
+                  ? { kind: 'cafe', label: 'Pesan di Kafe Kelapa (Raka)', shortLabel: 'Kafe' }
+                  : { kind: 'npc', label: 'Bicara dengan Maya', shortLabel: 'Maya' },
+          run: () => {
+            if (z === 'sari_interior') this.interactWithNpc('sari');
+            else if (z === 'budi_interior') this.interactWithNpc('budi');
+            else if (z === 'cafe_interior') this.interactWithNpc('raka');
+            else this.interactWithNpc('maya');
+          },
+        }
+      );
+      return this.pickFacingCandidate(candidates);
     }
 
     if (this.zone === 'town') {
-      if (pos.distanceTo(TOWN_POIS.westBridge) < 3.0) return { kind: 'town_exit', label: '← Kembali ke Kebun', shortLabel: 'Kebun' };
-      if (pos.distanceTo(TOWN_POIS.eastGate) < 3.0) return { kind: 'enter_plaza', label: 'Masuk Lapangan Kota Karang →', shortLabel: 'Lapangan' };
-      if (pos.distanceTo(TOWN_POIS.southBeach) < 2.8) return { kind: 'enter_beach', label: 'Turun ke Tepi Pantai Karang ↓', shortLabel: 'Pantai' };
-      if (pos.distanceTo(TOWN_POIS.mineEntrance) < 3.2) return { kind: 'mine_enter', label: 'Masuk Gua Tambang Karang', shortLabel: 'Tambang' };
-      if (pos.distanceTo(TOWN_POIS.diveBuoy) < 3.2) return { kind: 'reef_enter', label: 'Menyelam ke Terumbu Karang', shortLabel: 'Selam' };
       const festName = getFestivalForDay(this.state.day)?.name ?? null;
-      if (pos.distanceTo(new THREE.Vector3(-6.8, 0, -3.2)) < 2.4) {
-        const st = getShopOpenStatus('sari', this.state.day, this.state.timeMinutes, festName);
-        return { kind: 'enter_sari', label: `Toko Bibit Sari [${st.open ? 'BUKA' : 'TUTUP'}]`, shortLabel: st.open ? 'Masuk' : 'Tutup' };
-      }
-      if (pos.distanceTo(new THREE.Vector3(7.2, 0, -3.3)) < 2.4) {
-        const st = getShopOpenStatus('budi', this.state.day, this.state.timeMinutes, festName);
-        return { kind: 'enter_budi', label: `Bengkel Budi [${st.open ? 'BUKA' : 'TUTUP'}]`, shortLabel: st.open ? 'Masuk' : 'Tutup' };
-      }
-      if (pos.distanceTo(new THREE.Vector3(4.6, 0, 3.6)) < 2.2) {
-        const st = getShopOpenStatus('cafe', this.state.day, this.state.timeMinutes, festName);
-        return { kind: 'enter_cafe', label: `Kafe Kelapa [${st.open ? 'BUKA' : 'TUTUP'}]`, shortLabel: st.open ? 'Masuk' : 'Tutup' };
-      }
-      if (pos.distanceTo(new THREE.Vector3(-9.2, 0, 7.6)) < 2.7) {
-        const st = getShopOpenStatus('maya', this.state.day, this.state.timeMinutes, festName);
-        return { kind: 'enter_maya', label: `Balai Selam Maya [${st.open ? 'BUKA' : 'TUTUP'}]`, shortLabel: st.open ? 'Masuk' : 'Tutup' };
-      }
       const isFest = festName !== null;
-      for (const id of NPC_ORDER) {
-        if (pos.distanceTo(this.getNpcRig(id).root.position) < 2.6) {
-          const stop = getNpcScheduleTarget(id, this.state.timeMinutes, this.state.weather, isFest, this.state.day);
-          return { kind: 'npc', label: `${NPCS[id].name} · ${stop.activityLabel}`, shortLabel: NPCS[id].name };
+      const sariSt = getShopOpenStatus('sari', this.state.day, this.state.timeMinutes, festName);
+      const budiSt = getShopOpenStatus('budi', this.state.day, this.state.timeMinutes, festName);
+      const cafeSt = getShopOpenStatus('cafe', this.state.day, this.state.timeMinutes, festName);
+      const mayaSt = getShopOpenStatus('maya', this.state.day, this.state.timeMinutes, festName);
+      candidates.push(
+        {
+          x: TOWN_POIS.westBridge.x,
+          z: TOWN_POIS.westBridge.z,
+          maxDist: 3.0,
+          minDot: 0.35,
+          prompt: { kind: 'town_exit', label: '← Kembali ke Kebun', shortLabel: 'Kebun' },
+          run: () => this.enterZone('island'),
+        },
+        {
+          x: TOWN_POIS.eastGate.x,
+          z: TOWN_POIS.eastGate.z,
+          maxDist: 3.0,
+          minDot: 0.35,
+          prompt: { kind: 'enter_plaza', label: 'Masuk Lapangan Kota Karang →', shortLabel: 'Lapangan' },
+          run: () => this.enterZone('plaza'),
+        },
+        {
+          x: TOWN_POIS.southBeach.x,
+          z: TOWN_POIS.southBeach.z,
+          maxDist: 2.9,
+          minDot: 0.35,
+          prompt: { kind: 'enter_beach', label: 'Turun ke Tepi Pantai Karang ↓', shortLabel: 'Pantai' },
+          run: () => this.enterZone('beach'),
+        },
+        {
+          x: TOWN_POIS.mineEntrance.x,
+          z: TOWN_POIS.mineEntrance.z,
+          maxDist: 3.2,
+          minDot: 0.35,
+          prompt: { kind: 'mine_enter', label: 'Masuk Gua Tambang Karang', shortLabel: 'Tambang' },
+          run: () => this.enterZone('mine'),
+        },
+        {
+          x: TOWN_POIS.diveBuoy.x,
+          z: TOWN_POIS.diveBuoy.z,
+          maxDist: 3.2,
+          minDot: 0.35,
+          prompt: { kind: 'reef_enter', label: 'Menyelam ke Terumbu Karang', shortLabel: 'Selam' },
+          run: () => this.enterZone('reef'),
+        },
+        {
+          x: -6.8,
+          z: -3.2,
+          maxDist: 2.4,
+          minDot: 0.35,
+          prompt: {
+            kind: 'enter_sari',
+            label: `Toko Bibit Sari [${sariSt.open ? 'BUKA' : 'TUTUP'}]`,
+            shortLabel: sariSt.open ? 'Masuk' : 'Tutup',
+          },
+          run: () => this.enterZone('sari_interior'),
+        },
+        {
+          x: 7.2,
+          z: -3.3,
+          maxDist: 2.4,
+          minDot: 0.35,
+          prompt: {
+            kind: 'enter_budi',
+            label: `Bengkel Budi [${budiSt.open ? 'BUKA' : 'TUTUP'}]`,
+            shortLabel: budiSt.open ? 'Masuk' : 'Tutup',
+          },
+          run: () => this.enterZone('budi_interior'),
+        },
+        {
+          x: 4.6,
+          z: 3.6,
+          maxDist: 2.2,
+          minDot: 0.35,
+          prompt: {
+            kind: 'enter_cafe',
+            label: `Kafe Kelapa [${cafeSt.open ? 'BUKA' : 'TUTUP'}]`,
+            shortLabel: cafeSt.open ? 'Masuk' : 'Tutup',
+          },
+          run: () => this.enterZone('cafe_interior'),
+        },
+        {
+          x: -9.2,
+          z: 7.6,
+          maxDist: 2.7,
+          minDot: 0.35,
+          prompt: {
+            kind: 'enter_maya',
+            label: `Balai Selam Maya [${mayaSt.open ? 'BUKA' : 'TUTUP'}]`,
+            shortLabel: mayaSt.open ? 'Masuk' : 'Tutup',
+          },
+          run: () => this.enterZone('maya_interior'),
         }
+      );
+      for (const id of NPC_ORDER) {
+        const np = this.getNpcRig(id).root.position;
+        const stop = getNpcScheduleTarget(id, this.state.timeMinutes, this.state.weather, isFest, this.state.day);
+        candidates.push({
+          x: np.x,
+          z: np.z,
+          maxDist: 2.7,
+          minDot: 0.2,
+          priorityBias: 0.15,
+          prompt: { kind: 'npc', label: `${NPCS[id].name} · ${stop.activityLabel}`, shortLabel: NPCS[id].name },
+          run: () => this.interactWithNpc(id),
+        });
       }
-      return { kind: 'tool', label: '', shortLabel: 'Aksi' };
+      return this.pickFacingCandidate(candidates);
     }
 
     if (this.zone === 'plaza') {
-      if (pos.distanceTo(PLAZA_POIS.westGate) < 2.8) return { kind: 'town_exit', label: '← Kembali ke Kota Karang', shortLabel: 'Kota' };
-      if (pos.distanceTo(PLAZA_POIS.stage) < 3.8) {
-        const fest = getFestivalForDay(this.state.day);
-        const activeBig = fest && fest.kind !== 'swim' && fest.kind !== 'fishing' && !this.state.festivalClaimedDays.includes(this.state.day);
-        return {
-          kind: 'festival_stage',
-          label: activeBig ? `Mulai ${fest.name}!` : 'Panggung Festival (Latihan)',
-          shortLabel: activeBig ? 'Lomba!' : 'Latihan',
-        };
-      }
-      for (const id of NPC_ORDER) {
-        if (pos.distanceTo(this.plazaZone.npcs[id].root.position) < 2.4) {
-          return { kind: 'npc', label: `Bicara dengan ${NPCS[id].name}`, shortLabel: NPCS[id].name };
+      const fest = getFestivalForDay(this.state.day);
+      const activeBig =
+        fest && fest.kind !== 'swim' && fest.kind !== 'fishing' && !this.state.festivalClaimedDays.includes(this.state.day);
+      candidates.push(
+        {
+          x: PLAZA_POIS.westGate.x,
+          z: PLAZA_POIS.westGate.z,
+          maxDist: 2.8,
+          minDot: 0.35,
+          prompt: { kind: 'town_exit', label: '← Kembali ke Kota Karang', shortLabel: 'Kota' },
+          run: () => this.enterZone('town'),
+        },
+        {
+          x: PLAZA_POIS.stage.x,
+          z: PLAZA_POIS.stage.z,
+          maxDist: 3.8,
+          minDot: 0.2,
+          prompt: {
+            kind: 'festival_stage',
+            label: activeBig ? `Mulai ${fest.name}!` : 'Panggung Festival (Latihan)',
+            shortLabel: activeBig ? 'Lomba!' : 'Latihan',
+          },
+          run: () => {
+            this.audio.playClick();
+            this.openPlazaStageEvent();
+          },
         }
+      );
+      for (const id of NPC_ORDER) {
+        const np = this.plazaZone.npcs[id].root.position;
+        candidates.push({
+          x: np.x,
+          z: np.z,
+          maxDist: 2.5,
+          minDot: 0.2,
+          priorityBias: 0.15,
+          prompt: { kind: 'npc', label: `Bicara dengan ${NPCS[id].name}`, shortLabel: NPCS[id].name },
+          run: () => this.interactWithNpc(id),
+        });
       }
-      return { kind: 'none', label: '', shortLabel: 'Aksi' };
+      return this.pickFacingCandidate(candidates);
     }
 
     if (this.zone === 'beach') {
-      if (pos.distanceTo(BEACH_POIS.northGate) < 2.8) return { kind: 'town_exit', label: '↑ Kembali ke Kota Karang', shortLabel: 'Kota' };
-      if (pos.distanceTo(BEACH_POIS.swimStart) < 3.6 || pos.distanceTo(BEACH_POIS.lifeguard) < 2.8) {
-        const fest = getFestivalForDay(this.state.day);
-        const activeSwim = fest?.kind === 'swim' && !this.state.festivalClaimedDays.includes(this.state.day);
-        return {
-          kind: 'swim_start',
-          label: activeSwim ? 'Mulai Festival Renang Pantai!' : 'Lomba Renang Ombak (Latihan)',
-          shortLabel: activeSwim ? 'Renang!' : 'Latihan',
-        };
-      }
-      for (const id of NPC_ORDER) {
-        if (pos.distanceTo(this.beachZone.npcs[id].root.position) < 2.4) {
-          return { kind: 'npc', label: `Bicara dengan ${NPCS[id].name}`, shortLabel: NPCS[id].name };
+      const fest = getFestivalForDay(this.state.day);
+      const activeSwim = fest?.kind === 'swim' && !this.state.festivalClaimedDays.includes(this.state.day);
+      candidates.push(
+        {
+          x: BEACH_POIS.northGate.x,
+          z: BEACH_POIS.northGate.z,
+          maxDist: 2.8,
+          minDot: 0.35,
+          prompt: { kind: 'town_exit', label: '↑ Kembali ke Kota Karang', shortLabel: 'Kota' },
+          run: () => this.enterZone('town'),
+        },
+        {
+          x: BEACH_POIS.swimStart.x,
+          z: BEACH_POIS.swimStart.z,
+          maxDist: 3.6,
+          minDot: 0.25,
+          prompt: {
+            kind: 'swim_start',
+            label: activeSwim ? 'Mulai Festival Renang Pantai!' : 'Lomba Renang Ombak (Latihan)',
+            shortLabel: activeSwim ? 'Renang!' : 'Latihan',
+          },
+          run: () => {
+            this.audio.playClick();
+            this.openBeachSwimEvent();
+          },
+        },
+        {
+          x: BEACH_POIS.lifeguard.x,
+          z: BEACH_POIS.lifeguard.z,
+          maxDist: 2.8,
+          minDot: 0.2,
+          prompt: {
+            kind: 'swim_start',
+            label: activeSwim ? 'Mulai Festival Renang Pantai!' : 'Lomba Renang Ombak (Latihan)',
+            shortLabel: activeSwim ? 'Renang!' : 'Latihan',
+          },
+          run: () => {
+            this.audio.playClick();
+            this.openBeachSwimEvent();
+          },
         }
+      );
+      for (const id of NPC_ORDER) {
+        const np = this.beachZone.npcs[id].root.position;
+        candidates.push({
+          x: np.x,
+          z: np.z,
+          maxDist: 2.5,
+          minDot: 0.2,
+          priorityBias: 0.15,
+          prompt: { kind: 'npc', label: `Bicara dengan ${NPCS[id].name}`, shortLabel: NPCS[id].name },
+          run: () => this.interactWithNpc(id),
+        });
       }
-      return { kind: 'none', label: '', shortLabel: 'Aksi' };
+      return this.pickFacingCandidate(candidates);
     }
 
     if (this.zone === 'mine') {
-      if (pos.distanceTo(MINE_POIS.exitLadder) < 2.4) return { kind: 'mine_exit', label: 'Kembali ke Kota Karang', shortLabel: 'Keluar' };
-      if (pos.distanceTo(MINE_POIS.downLadder) < 2.4)
-        return { kind: 'mine_down', label: `Turun ke Lantai ${Math.min(5, this.state.mineFloor + 1)}`, shortLabel: 'Turun' };
-      const node = this.findNearestMineNode(2.4);
-      if (node) {
-        const mn = this.mineNodes.find((x) => x.id === node.id)!;
-        const name = mn.kind === 'gold' ? 'Bijih Emas' : mn.kind === 'iron' ? 'Bijih Besi' : mn.kind === 'crystal' ? 'Kristal Laut' : 'Batu';
-        return { kind: 'mine_hit', label: `Pecahkan ${name}`, shortLabel: 'Gali' };
+      candidates.push(
+        {
+          x: MINE_POIS.exitLadder.x,
+          z: MINE_POIS.exitLadder.z,
+          maxDist: 2.5,
+          minDot: 0.4,
+          prompt: { kind: 'mine_exit', label: 'Kembali ke Kota Karang', shortLabel: 'Keluar' },
+          run: () => this.enterZone('town'),
+        },
+        {
+          x: MINE_POIS.downLadder.x,
+          z: MINE_POIS.downLadder.z,
+          maxDist: 2.5,
+          minDot: 0.35,
+          prompt: {
+            kind: 'mine_down',
+            label: `Turun ke Lantai ${Math.min(5, this.state.mineFloor + 1)}`,
+            shortLabel: 'Turun',
+          },
+          run: () => this.descendMineFloor(),
+        }
+      );
+      for (const mn of this.mineNodes) {
+        if (mn.broken) continue;
+        const name =
+          mn.kind === 'gold' ? 'Bijih Emas' : mn.kind === 'iron' ? 'Bijih Besi' : mn.kind === 'crystal' ? 'Kristal Laut' : 'Batu';
+        candidates.push({
+          x: mn.x,
+          z: mn.z,
+          maxDist: 2.55,
+          minDot: 0.2,
+          priorityBias: 0.15,
+          prompt: { kind: 'mine_hit', label: `Pecahkan ${name}`, shortLabel: 'Gali' },
+          run: () => this.hitMineNode(mn.id),
+        });
       }
-      return { kind: 'tool', label: '', shortLabel: 'Gali' };
+      return this.pickFacingCandidate(candidates);
     }
 
     if (this.zone === 'reef') {
-      if (pos.distanceTo(REEF_POIS.surfaceBuoy) < 2.6) return { kind: 'reef_exit', label: 'Naik ke Kota Karang', shortLabel: 'Naik' };
-      const rn = this.findNearestReefNode(2.4);
-      if (rn) {
-        const node = this.reefNodes.find((x) => x.id === rn.id)!;
-        return {
-          kind: 'reef_action',
-          label: node.kind === 'trash' ? 'Bersihkan Sampah Laut (+20g)' : `Ambil ${ITEMS[node.kind].name}`,
-          shortLabel: node.kind === 'trash' ? 'Bersih' : 'Ambil',
-        };
+      candidates.push({
+        x: REEF_POIS.surfaceBuoy.x,
+        z: REEF_POIS.surfaceBuoy.z,
+        maxDist: 2.6,
+        minDot: 0.4,
+        prompt: { kind: 'reef_exit', label: 'Naik ke Kota Karang', shortLabel: 'Naik' },
+        run: () => this.enterZone('town'),
+      });
+      for (const node of this.reefNodes) {
+        if (node.cleared) continue;
+        candidates.push({
+          x: node.x,
+          z: node.z,
+          maxDist: 2.5,
+          minDot: 0.2,
+          priorityBias: 0.15,
+          prompt: {
+            kind: 'reef_action',
+            label: node.kind === 'trash' ? 'Bersihkan Sampah Laut (+20g)' : `Ambil ${ITEMS[node.kind].name}`,
+            shortLabel: node.kind === 'trash' ? 'Bersih' : 'Ambil',
+          },
+          run: () => this.interactReefNode(node.id),
+        });
       }
-      return { kind: 'tool', label: '', shortLabel: 'Selam' };
+      return this.pickFacingCandidate(candidates);
     }
 
-    if (this.fishingPhase === 'bite') return { kind: 'fish', label: 'Tarik Sekarang!', shortLabel: 'Tarik!' };
-    if (this.fishingPhase === 'waiting') return { kind: 'fish', label: 'Menunggu ikan menyambar...', shortLabel: 'Tunggu' };
-
-    const forage = this.findNearestForage(2.2);
-    if (forage) {
-      const f = this.state.forages.find((x) => x.id === forage.id)!;
-      return { kind: 'forage', label: `Pungut ${ITEMS[f.itemId].name}`, shortLabel: 'Pungut' };
-    }
-
-    const nearAni = this.findNearestAnimal(2.2);
-    if (nearAni) {
-      const a = this.state.animals.find((x) => x.id === nearAni.id)!;
+    // Island (Farm Homestead)
+    if (this.fishingPhase === 'bite') {
       return {
-        kind: 'animal',
-        label: a.produceReady
-          ? `Ambil ${ITEMS[ANIMAL_DEFS[a.kind].produce].name} (${a.name})`
-          : `Elus ${a.name} (${a.hearts} hati)`,
-        shortLabel: a.produceReady ? 'Ambil' : 'Elus',
+        prompt: { kind: 'fish', label: 'Tarik Sekarang!', shortLabel: 'Tarik!' },
+        run: () => this.completeFishingCatch(),
+      };
+    }
+    if (this.fishingPhase === 'waiting') {
+      return {
+        prompt: { kind: 'fish', label: 'Menunggu ikan menyambar...', shortLabel: 'Tunggu' },
+        run: () => {
+          this.cancelFishing();
+          this.cb.onToast('Pancing ditarik.', 'info');
+        },
       };
     }
 
-    if (pos.distanceTo(POIS.eastBridge) < 2.8) return { kind: 'town_enter', label: 'Menyeberang ke Kota Karang →', shortLabel: 'Kota' };
-    if (pos.distanceTo(POIS.feedTrough) < 2.2) return { kind: 'feed_trough', label: 'Isi Pakan Ternak', shortLabel: 'Pakan' };
-    if (pos.distanceTo(POIS.shippingBin) < 2.3) return { kind: 'ship', label: 'Masukkan hasil ke Kotak Kirim', shortLabel: 'Kirim' };
-    if (pos.distanceTo(POIS.well) < 2.4) return { kind: 'refill', label: `Isi Ulang Penyiram (${this.state.waterLevel}/${this.state.waterMax})`, shortLabel: 'Isi Air' };
-    if (pos.distanceTo(POIS.houseDoor) < 2.6) return { kind: 'enter_home', label: 'Masuk ke Rumah', shortLabel: 'Masuk' };
-    if (pos.distanceTo(POIS.dockEnd) < 2.9) return { kind: 'fish', label: 'Lempar Pancing ke Laut', shortLabel: 'Mancing' };
+    for (const f of this.state.forages) {
+      if (f.collected) continue;
+      candidates.push({
+        x: f.x,
+        z: f.z,
+        maxDist: 2.25,
+        minDot: 0.2,
+        priorityBias: 0.2,
+        prompt: { kind: 'forage', label: `Pungut ${ITEMS[f.itemId].name}`, shortLabel: 'Pungut' },
+        run: () => this.collectForage(f.id),
+      });
+    }
+    for (const rig of this.animalRigs.values()) {
+      const a = this.state.animals.find((x) => x.id === rig.id);
+      if (!a) continue;
+      candidates.push({
+        x: rig.root.position.x,
+        z: rig.root.position.z,
+        maxDist: 2.25,
+        minDot: 0.2,
+        priorityBias: 0.15,
+        prompt: {
+          kind: 'animal',
+          label: a.produceReady
+            ? `Ambil ${ITEMS[ANIMAL_DEFS[a.kind].produce].name} (${a.name})`
+            : `Elus ${a.name} (${a.hearts} hati)`,
+          shortLabel: a.produceReady ? 'Ambil' : 'Elus',
+        },
+        run: () => this.interactWithAnimal(a.id),
+      });
+    }
+    candidates.push(
+      {
+        x: POIS.eastBridge.x,
+        z: POIS.eastBridge.z,
+        maxDist: 2.8,
+        minDot: 0.35,
+        prompt: { kind: 'town_enter', label: 'Menyeberang ke Kota Karang →', shortLabel: 'Kota' },
+        run: () => this.enterZone('town'),
+      },
+      {
+        x: POIS.feedTrough.x,
+        z: POIS.feedTrough.z,
+        maxDist: 2.3,
+        minDot: 0.25,
+        prompt: { kind: 'feed_trough', label: 'Isi Pakan Ternak', shortLabel: 'Pakan' },
+        run: () => this.feedAllAnimals(),
+      },
+      {
+        x: POIS.shippingBin.x,
+        z: POIS.shippingBin.z,
+        maxDist: 2.4,
+        minDot: 0.25,
+        prompt: { kind: 'ship', label: 'Masukkan hasil ke Kotak Kirim', shortLabel: 'Kirim' },
+        run: () => this.shipAllInventory(),
+      },
+      {
+        x: POIS.well.x,
+        z: POIS.well.z,
+        maxDist: 2.45,
+        minDot: 0.25,
+        prompt: {
+          kind: 'refill',
+          label: `Isi Ulang Penyiram (${this.state.waterLevel}/${this.state.waterMax})`,
+          shortLabel: 'Isi Air',
+        },
+        run: () => this.refillWateringCan(),
+      },
+      {
+        x: POIS.houseDoor.x,
+        z: POIS.houseDoor.z,
+        maxDist: 2.6,
+        minDot: 0.35,
+        prompt: { kind: 'enter_home', label: 'Masuk ke Rumah', shortLabel: 'Masuk' },
+        run: () => this.enterZone('home_interior'),
+      },
+      {
+        x: POIS.dockEnd.x,
+        z: POIS.dockEnd.z,
+        maxDist: 2.9,
+        minDot: 0.35,
+        prompt: { kind: 'fish', label: 'Lempar Pancing ke Laut', shortLabel: 'Mancing' },
+        run: () => {
+          this.selectTool('rod');
+          this.startFishing();
+        },
+      }
+    );
+
+    const bestPoi = this.pickFacingCandidate(candidates);
+    if (bestPoi) return bestPoi;
 
     const plot = this.getTargetedPlot();
     if (plot) {
-      if (plot.cropId && plot.ready) return { kind: 'harvest', label: `Panen ${CROPS[plot.cropId].name}`, shortLabel: 'Panen' };
-      if (plot.obstacle === 'stone') return { kind: 'clear_stone', label: 'Pecahkan Batu Karang', shortLabel: 'Pecah' };
-      if (plot.obstacle === 'twig') return { kind: 'clear_twig', label: 'Potong Kayu Kelapa', shortLabel: 'Potong' };
-      if (plot.obstacle === 'weed') return { kind: 'clear_weed', label: 'Bersihkan Rumput Liar', shortLabel: 'Bersih' };
-      if (this.state.selectedTool === 'hoe' && !plot.tilled) return { kind: 'till', label: 'Cangkul Tanah', shortLabel: 'Cangkul' };
-      if (this.state.selectedTool === 'seed' && plot.tilled && !plot.cropId)
-        return { kind: 'plant', label: `Tanam ${CROPS[this.state.selectedSeed].name}`, shortLabel: 'Tanam' };
-      if (this.state.selectedTool === 'water' && plot.tilled && !plot.watered) return { kind: 'water', label: 'Siram Petak', shortLabel: 'Siram' };
+      let prompt: ContextPrompt = { kind: 'tool', label: '', shortLabel: 'Aksi' };
+      if (plot.cropId && plot.ready) prompt = { kind: 'harvest', label: `Panen ${CROPS[plot.cropId].name}`, shortLabel: 'Panen' };
+      else if (plot.obstacle === 'stone') prompt = { kind: 'clear_stone', label: 'Pecahkan Batu Karang (+2)', shortLabel: 'Pecah' };
+      else if (plot.obstacle === 'twig') prompt = { kind: 'clear_twig', label: 'Potong Kayu Kelapa (+2)', shortLabel: 'Potong' };
+      else if (plot.obstacle === 'weed') prompt = { kind: 'clear_weed', label: 'Bersihkan Rumput Liar', shortLabel: 'Bersih' };
+      else if (this.state.selectedTool === 'hoe' && !plot.tilled) prompt = { kind: 'till', label: 'Cangkul Tanah', shortLabel: 'Cangkul' };
+      else if (this.state.selectedTool === 'seed' && plot.tilled && !plot.cropId)
+        prompt = { kind: 'plant', label: `Tanam ${CROPS[this.state.selectedSeed].name}`, shortLabel: 'Tanam' };
+      else if (this.state.selectedTool === 'water' && plot.tilled && !plot.watered)
+        prompt = { kind: 'water', label: 'Siram Petak', shortLabel: 'Siram' };
+      return { prompt, run: () => this.interactWithPlot(plot) };
     }
+    return null;
+  }
+
+  private getContextPrompt(): ContextPrompt {
+    const resolved = this.resolveActionTarget();
+    if (resolved) return resolved.prompt;
+    if (
+      this.zone === 'home_interior' ||
+      this.zone === 'sari_interior' ||
+      this.zone === 'budi_interior' ||
+      this.zone === 'cafe_interior' ||
+      this.zone === 'maya_interior' ||
+      this.zone === 'plaza' ||
+      this.zone === 'beach'
+    ) {
+      return { kind: 'none', label: '', shortLabel: 'Aksi' };
+    }
+    if (this.zone === 'mine') return { kind: 'tool', label: '', shortLabel: 'Gali' };
+    if (this.zone === 'reef') return { kind: 'tool', label: '', shortLabel: 'Selam' };
     return { kind: 'tool', label: '', shortLabel: 'Aksi' };
   }
 
@@ -3526,6 +3740,12 @@ export class GameEngine {
         spouseGiftDay: Number(parsed.spouseGiftDay) || 0,
         shippedToday: { ...createEmptyItems(), ...parsed.shippedToday },
         animals: Array.isArray(parsed.animals) && parsed.animals.length > 0 ? parsed.animals : createInitialAnimals(),
+        forages: Array.isArray(parsed.forages)
+          ? [
+              ...parsed.forages,
+              ...createInitialForages().filter((df) => !parsed.forages!.some((pf) => pf.id === df.id)),
+            ]
+          : createInitialForages(),
         decorations: Array.isArray(parsed.decorations) ? parsed.decorations : [],
         npcHearts: { ...base.npcHearts, ...parsed.npcHearts },
         npcTalkedDay: { ...base.npcTalkedDay, ...parsed.npcTalkedDay },

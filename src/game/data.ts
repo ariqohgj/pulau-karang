@@ -109,6 +109,12 @@ export const HOE_UPGRADE_COST = 280;
 export const HOE_UPGRADE_IRON = 3;
 export const PICKAXE_UPGRADE_COST = 550;
 export const PICKAXE_UPGRADE_GOLD = 3;
+export const WOOD_BUY_PRICE = 25;
+export const WOOD_BUNDLE_QTY = 5;
+export const WOOD_BUNDLE_PRICE = 115;
+export const STONE_BUY_PRICE = 25;
+export const STONE_BUNDLE_QTY = 5;
+export const STONE_BUNDLE_PRICE = 115;
 export const FEED_COST_PER_ANIMAL = 10;
 export const SHIPPING_BONUS_MULTIPLIER = 1.1;
 
@@ -467,6 +473,10 @@ export function createInitialForages() {
     { id: 'f-shell-2', itemId: 'shell' as const, x: 7.4, z: 10.9, collected: false },
     { id: 'f-coco-1', itemId: 'coconut' as const, x: -11.4, z: 6.4, collected: false },
     { id: 'f-coco-2', itemId: 'coconut' as const, x: 11.2, z: 5.2, collected: false },
+    { id: 'f-wood-1', itemId: 'wood' as const, x: -7.2, z: 6.6, collected: false },
+    { id: 'f-wood-2', itemId: 'wood' as const, x: 9.2, z: -4.4, collected: false },
+    { id: 'f-stone-1', itemId: 'stone' as const, x: -8.0, z: -2.5, collected: false },
+    { id: 'f-stone-2', itemId: 'stone' as const, x: 9.4, z: 4.6, collected: false },
   ];
 }
 

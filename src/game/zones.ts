@@ -36,10 +36,12 @@ export function buildMineNodesForFloor(floor: number): MineNodeState[] {
   positions.forEach(([x, z], i) => {
     const roll = Math.random();
     let kind: MineNodeState['kind'] = 'rock';
-    if (floor >= 3 && roll > 0.78) kind = 'crystal';
-    else if (floor >= 2 && roll > 0.56) kind = 'gold';
-    else if (roll > 0.34) kind = 'iron';
-    else if (floor >= 1 && i === 10) kind = 'iron';
+    if (floor >= 3 && roll > 0.82) kind = 'crystal';
+    else if (floor >= 2 && roll > 0.62) kind = 'gold';
+    else if (roll > 0.46) kind = 'iron';
+    else if (i === 10) kind = 'iron';
+    // Guarantee at least 4 pure stone boulders on lower levels for steady grinding
+    if (i < 4 && kind !== 'rock' && roll < 0.68) kind = 'rock';
 
     const maxHp = kind === 'crystal' ? 3 : kind === 'gold' ? 3 : kind === 'iron' ? 2 : 1;
     nodes.push({

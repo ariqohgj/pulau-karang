@@ -182,7 +182,7 @@ export interface DailySummary {
 
 export interface ForageSpawn {
   id: string;
-  itemId: 'shell' | 'coconut';
+  itemId: 'shell' | 'coconut' | 'wood' | 'stone';
   x: number;
   z: number;
   collected: boolean;
