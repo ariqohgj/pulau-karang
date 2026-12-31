@@ -1,0 +1,758 @@
+import {
+  ANIMAL_DEFS,
+  CROPS,
+  CROP_ORDER,
+  DECORATIONS,
+  HOE_UPGRADE_COST,
+  HOE_UPGRADE_IRON,
+  HOUSE_UPGRADES,
+  ITEMS,
+  NPCS,
+  NPC_ORDER,
+  PICKAXE_UPGRADE_COST,
+  PICKAXE_UPGRADE_GOLD,
+  TOOLS,
+  WATER_UPGRADE_COST,
+} from '../game/data';
+import type { GameEngine } from '../game/engine';
+import type { DailySummary, HudSnapshot, ItemId, NpcId } from '../game/types';
+import { ITEM_ICONS, TOOL_ICONS, UI_ICONS } from './icons';
+
+type ShopTab = 'buy' | 'sell' | 'upgrade' | 'animals' | 'decor';
+
+export class HudController {
+  private engine: GameEngine;
+  private latest: HudSnapshot | null = null;
+  private activeShopTab: ShopTab = 'buy';
+
+  private titleScreen = document.getElementById('title-screen')!;
+  private hud = document.getElementById('hud')!;
+  private btnStart = document.getElementById('btn-start')!;
+  private btnContinue = document.getElementById('btn-continue')!;
+
+  private weatherIcon = document.getElementById('weather-icon')!;
+  private hudDay = document.getElementById('hud-day')!;
+  private hudTime = document.getElementById('hud-time')!;
+  private hudGold = document.getElementById('hud-gold')!;
+  private staminaFill = document.getElementById('stamina-fill') as HTMLDivElement;
+  private hudStamina = document.getElementById('hud-stamina')!;
+  private contextBanner = document.getElementById('context-banner')!;
+  private fishingBanner = document.getElementById('fishing-banner')!;
+  private fishingText = document.getElementById('fishing-text')!;
+  private fishingProgress = document.getElementById('fishing-progress') as HTMLDivElement;
+
+  private btnZoneMine = document.getElementById('btn-zone-mine')!;
+  private btnZoneReef = document.getElementById('btn-zone-reef')!;
+  private btnZoneExit = document.getElementById('btn-zone-exit')!;
+  private reefChipLabel = document.getElementById('reef-chip-label')!;
+  private exitChipLabel = document.getElementById('exit-chip-label')!;
+  private btnFestival = document.getElementById('btn-festival')!;
+  private festChipLabel = document.getElementById('fest-chip-label')!;
+
+  private seedPicker = document.getElementById('seed-picker')!;
+  private hotbar = document.getElementById('hotbar')!;
+  private actionFab = document.getElementById('btn-action')!;
+  private actionFabIcon = document.getElementById('action-fab-icon')!;
+  private actionFabLabel = document.getElementById('action-fab-label')!;
+
+  private modalBackdrop = document.getElementById('modal-backdrop')!;
+  private shopModal = document.getElementById('shop-modal')!;
+  private shopContent = document.getElementById('shop-content')!;
+  private shopGold = document.getElementById('shop-gold')!;
+  private bagModal = document.getElementById('bag-modal')!;
+  private bagContent = document.getElementById('bag-content')!;
+  private dialogModal = document.getElementById('dialog-modal')!;
+  private dialogAvatar = document.getElementById('dialog-avatar')!;
+  private dialogName = document.getElementById('dialog-name')!;
+  private dialogText = document.getElementById('dialog-text')!;
+  private dialogActions = document.getElementById('dialog-actions')!;
+  private summaryModal = document.getElementById('summary-modal')!;
+  private summaryWeather = document.getElementById('summary-weather')!;
+  private summaryTitle = document.getElementById('summary-title')!;
+  private summarySubtitle = document.getElementById('summary-subtitle')!;
+  private summaryBody = document.getElementById('summary-body')!;
+
+  private popupLayer = document.getElementById('popup-layer')!;
+  private toastLayer = document.getElementById('toast-layer')!;
+  private audioBtnIcon = document.getElementById('audio-btn-icon')!;
+
+  constructor(engine: GameEngine) {
+    this.engine = engine;
+    this.mountStaticIcons();
+    this.buildHotbar();
+    this.bindControls();
+    this.bindJoystick();
+
+    if (this.engine.hasSave()) {
+      this.btnContinue.classList.remove('hidden');
+      this.btnStart.textContent = 'Pulau Baru';
+      this.btnStart.classList.remove('btn-primary');
+      this.btnStart.classList.add('btn-ghost');
+      this.btnContinue.classList.remove('btn-secondary');
+      this.btnContinue.classList.add('btn-primary');
+    }
+  }
+
+  private mountStaticIcons(): void {
+    document.querySelector('.title-crest')!.innerHTML = `<span class="icon-slot icon-lg" style="color:#fffdf6">${UI_ICONS.sun}</span>`;
+    document.getElementById('gold-icon')!.innerHTML = UI_ICONS.coin;
+    document.getElementById('energy-icon')!.innerHTML = UI_ICONS.energy;
+    document.getElementById('bag-btn-icon')!.innerHTML = UI_ICONS.bag;
+    document.getElementById('shop-btn-icon')!.innerHTML = UI_ICONS.shop;
+    document.getElementById('audio-btn-icon')!.innerHTML = UI_ICONS.soundOn;
+    document.getElementById('camera-btn-icon')!.innerHTML = UI_ICONS.camera;
+    document.getElementById('sleep-btn-icon')!.innerHTML = UI_ICONS.sleep;
+    document.getElementById('mine-chip-icon')!.innerHTML = UI_ICONS.mine;
+    document.getElementById('reef-chip-icon')!.innerHTML = UI_ICONS.reef;
+    document.getElementById('fest-chip-icon')!.innerHTML = UI_ICONS.festival;
+    this.actionFabIcon.innerHTML = UI_ICONS.action;
+  }
+
+  private buildHotbar(): void {
+    this.hotbar.innerHTML = '';
+    for (const tool of TOOLS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tool-slot';
+      btn.dataset.tool = tool.id;
+      btn.id = `tool-${tool.id}`;
+      btn.setAttribute('aria-label', `${tool.name} (${tool.key})`);
+      btn.innerHTML = `
+        <span class="tool-key">${tool.key}</span>
+        <span class="tool-badge hidden" id="badge-${tool.id}"></span>
+        <span class="icon-slot icon-md">${TOOL_ICONS[tool.id]}</span>
+        <span class="tool-label">${tool.name}</span>
+      `;
+      btn.addEventListener('click', () => this.engine.selectTool(tool.id));
+      this.hotbar.appendChild(btn);
+    }
+  }
+
+  private bindControls(): void {
+    this.btnStart.addEventListener('click', () => {
+      const reset = this.engine.hasSave();
+      this.titleScreen.classList.add('hidden');
+      this.hud.classList.remove('hidden');
+      this.engine.startGame(reset);
+    });
+
+    this.btnContinue.addEventListener('click', () => {
+      this.titleScreen.classList.add('hidden');
+      this.hud.classList.remove('hidden');
+      this.engine.startGame(false);
+    });
+
+    this.btnZoneMine.addEventListener('click', () => this.engine.enterZone('mine'));
+    this.btnZoneReef.addEventListener('click', () => this.engine.enterZone('reef'));
+    this.btnZoneExit.addEventListener('click', () => this.engine.enterZone('island'));
+    this.btnFestival.addEventListener('click', () => this.engine.claimFestival());
+
+    document.getElementById('btn-bag')!.addEventListener('click', () => this.openBag());
+    document.getElementById('btn-shop')!.addEventListener('click', () => this.openShop('buy'));
+    document.getElementById('btn-audio')!.addEventListener('click', () => this.engine.toggleAudio());
+    document.getElementById('btn-camera')!.addEventListener('click', () => this.engine.cycleCameraAngle());
+    document.getElementById('btn-sleep-quick')!.addEventListener('click', () => this.engine.sleepToNextDay());
+    this.actionFab.addEventListener('click', () => this.engine.triggerPrimaryAction());
+
+    document.getElementById('btn-close-shop')!.addEventListener('click', () => this.closeModals());
+    document.getElementById('btn-close-bag')!.addEventListener('click', () => this.closeModals());
+    document.getElementById('btn-next-day')!.addEventListener('click', () => this.closeModals());
+    document.getElementById('btn-reset-save')!.addEventListener('click', () => {
+      this.closeModals();
+      this.engine.resetSave();
+    });
+
+    document.getElementById('tab-buy')!.addEventListener('click', () => this.switchShopTab('buy'));
+    document.getElementById('tab-sell')!.addEventListener('click', () => this.switchShopTab('sell'));
+    document.getElementById('tab-upgrade')!.addEventListener('click', () => this.switchShopTab('upgrade'));
+    document.getElementById('tab-animals')!.addEventListener('click', () => this.switchShopTab('animals'));
+    document.getElementById('tab-decor')!.addEventListener('click', () => this.switchShopTab('decor'));
+
+    this.modalBackdrop.addEventListener('click', (e) => {
+      if (e.target === this.modalBackdrop && this.summaryModal.classList.contains('hidden')) {
+        this.closeModals();
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (!this.latest?.started) return;
+      if (e.code === 'KeyB') {
+        if (this.bagModal.classList.contains('hidden')) this.openBag();
+        else this.closeModals();
+      } else if (e.code === 'Escape' && this.summaryModal.classList.contains('hidden')) {
+        this.closeModals();
+      }
+    });
+  }
+
+  private bindJoystick(): void {
+    const zone = document.getElementById('joystick-zone')!;
+    const knob = document.getElementById('joystick-knob') as HTMLDivElement;
+    let pointerId: number | null = null;
+    let originX = 0;
+    let originY = 0;
+    const maxRadius = 34;
+
+    const reset = () => {
+      pointerId = null;
+      knob.style.transform = 'translate(0px, 0px)';
+      this.engine.setJoystick(0, 0);
+    };
+
+    zone.addEventListener('pointerdown', (e) => {
+      pointerId = e.pointerId;
+      zone.setPointerCapture(e.pointerId);
+      const rect = zone.getBoundingClientRect();
+      originX = rect.left + rect.width / 2;
+      originY = rect.top + rect.height / 2;
+    });
+    zone.addEventListener('pointermove', (e) => {
+      if (pointerId !== e.pointerId) return;
+      const dx = e.clientX - originX;
+      const dy = e.clientY - originY;
+      const dist = Math.hypot(dx, dy);
+      const clamped = Math.min(dist, maxRadius);
+      const angle = Math.atan2(dy, dx);
+      const ox = Math.cos(angle) * clamped;
+      const oy = Math.sin(angle) * clamped;
+      knob.style.transform = `translate(${ox}px, ${oy}px)`;
+      this.engine.setJoystick(ox / maxRadius, oy / maxRadius);
+    });
+    zone.addEventListener('pointerup', reset);
+    zone.addEventListener('pointercancel', reset);
+  }
+
+  update(snapshot: HudSnapshot): void {
+    this.latest = snapshot;
+    if (!snapshot.started) return;
+
+    this.hudDay.textContent = `${snapshot.seasonName} · Hari ${snapshot.seasonDay}`;
+    this.hudTime.textContent = snapshot.timeText;
+    this.hudGold.textContent = `${snapshot.gold}g`;
+    this.weatherIcon.innerHTML = snapshot.weather === 'rainy' ? UI_ICONS.rain : UI_ICONS.sun;
+    this.audioBtnIcon.innerHTML = snapshot.audioEnabled ? UI_ICONS.soundOn : UI_ICONS.soundOff;
+
+    const pct = Math.max(0, Math.min(100, (snapshot.stamina / snapshot.maxStamina) * 100));
+    this.staminaFill.style.width = `${pct}%`;
+    this.staminaFill.style.background =
+      pct > 45 ? 'linear-gradient(90deg, #52cf6b, #8ae36f)' : pct > 20 ? '#f4b63f' : '#eb5757';
+    this.hudStamina.textContent = `${Math.round(snapshot.stamina)}`;
+
+    // Zone bar
+    if (snapshot.zone === 'island') {
+      this.btnZoneMine.classList.remove('hidden');
+      this.btnZoneReef.classList.remove('hidden');
+      this.btnZoneExit.classList.add('hidden');
+      this.reefChipLabel.textContent = `Selam ${snapshot.reefHealthPct}%`;
+    } else if (snapshot.zone === 'mine') {
+      this.btnZoneMine.classList.add('hidden');
+      this.btnZoneReef.classList.add('hidden');
+      this.btnZoneExit.classList.remove('hidden');
+      this.exitChipLabel.textContent = `← Pulau (Gua Lt.${snapshot.mineFloor})`;
+    } else {
+      this.btnZoneMine.classList.add('hidden');
+      this.btnZoneReef.classList.add('hidden');
+      this.btnZoneExit.classList.remove('hidden');
+      this.exitChipLabel.textContent = `← Pulau (Karang ${snapshot.reefHealthPct}%)`;
+    }
+
+    if (snapshot.currentFestival && !snapshot.festivalClaimed && snapshot.zone === 'island') {
+      this.btnFestival.classList.remove('hidden');
+      this.festChipLabel.textContent = `${snapshot.currentFestival.name}!`;
+    } else {
+      this.btnFestival.classList.add('hidden');
+    }
+
+    this.hotbar.querySelectorAll('.tool-slot').forEach((el) => {
+      const btn = el as HTMLButtonElement;
+      btn.classList.toggle('active', btn.dataset.tool === snapshot.selectedTool);
+    });
+
+    const waterBadge = document.getElementById('badge-water')!;
+    waterBadge.classList.remove('hidden');
+    waterBadge.textContent = `${snapshot.waterLevel}`;
+
+    const seedBadge = document.getElementById('badge-seed')!;
+    seedBadge.classList.remove('hidden');
+    seedBadge.textContent = `${snapshot.seeds[snapshot.selectedSeed]}`;
+
+    if (snapshot.selectedTool === 'seed' && snapshot.zone === 'island') {
+      this.seedPicker.classList.remove('hidden');
+      this.seedPicker.innerHTML = CROP_ORDER.map((id) => {
+        const def = CROPS[id];
+        const qty = snapshot.seeds[id];
+        return `<button type="button" class="seed-chip ${snapshot.selectedSeed === id ? 'active' : ''} ${qty <= 0 ? 'empty' : ''}" data-seed="${id}">
+          <span class="icon-slot icon-xs">${ITEM_ICONS[id]}</span>
+          <span>${def.name.split(' ')[0]} (${qty})</span>
+        </button>`;
+      }).join('');
+      this.seedPicker.querySelectorAll('[data-seed]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.engine.selectSeed((btn as HTMLButtonElement).dataset.seed as typeof CROP_ORDER[number]);
+        });
+      });
+    } else {
+      this.seedPicker.classList.add('hidden');
+    }
+
+    if (snapshot.context.label) {
+      this.contextBanner.classList.remove('hidden');
+      this.contextBanner.textContent = snapshot.context.label;
+      this.actionFab.classList.add('highlight');
+    } else {
+      this.contextBanner.classList.add('hidden');
+      this.actionFab.classList.remove('highlight');
+    }
+    this.actionFabLabel.textContent = snapshot.context.shortLabel;
+
+    if (snapshot.fishingPhase === 'waiting') {
+      this.fishingBanner.classList.remove('hidden', 'bite');
+      this.fishingText.textContent = 'Menunggu ikan menyambar...';
+      this.fishingProgress.style.width = '100%';
+    } else if (snapshot.fishingPhase === 'bite') {
+      this.fishingBanner.classList.remove('hidden');
+      this.fishingBanner.classList.add('bite');
+      this.fishingText.textContent = '! TARIK SEKARANG !';
+      this.fishingProgress.style.width = `${Math.round(snapshot.fishingProgress * 100)}%`;
+    } else {
+      this.fishingBanner.classList.add('hidden');
+    }
+
+    if (!this.shopModal.classList.contains('hidden')) {
+      this.shopGold.textContent = `${snapshot.gold}g`;
+    }
+  }
+
+  openShop(tab: ShopTab = 'buy'): void {
+    this.closeAllInnerModals();
+    this.activeShopTab = tab;
+    this.modalBackdrop.classList.remove('hidden');
+    this.shopModal.classList.remove('hidden');
+    this.engine.setPaused(true);
+    this.renderShop();
+  }
+
+  private switchShopTab(tab: ShopTab): void {
+    this.activeShopTab = tab;
+    this.renderShop();
+  }
+
+  private renderShop(): void {
+    if (!this.latest) return;
+    const s = this.latest;
+    this.shopGold.textContent = `${s.gold}g`;
+
+    (['buy', 'sell', 'upgrade', 'animals', 'decor'] as ShopTab[]).forEach((t) => {
+      document.getElementById(`tab-${t}`)!.classList.toggle('active', this.activeShopTab === t);
+    });
+
+    if (this.activeShopTab === 'buy') {
+      this.shopContent.innerHTML = CROP_ORDER.map((id) => {
+        const crop = CROPS[id];
+        return `<div class="shop-row">
+          <div class="shop-row-icon"><span class="icon-slot icon-md">${ITEM_ICONS[id]}</span></div>
+          <div class="shop-row-info">
+            <strong>${crop.name}</strong>
+            <span>${crop.growDays} hari • Jual ${crop.sellPrice}g • Dimiliki: ${s.seeds[id]}</span>
+          </div>
+          <div class="shop-row-actions">
+            <button type="button" class="btn-primary" data-buy="${id}" data-qty="1">Beli ${crop.seedPrice}g</button>
+            <button type="button" class="btn-ghost" data-buy="${id}" data-qty="3">3× (${crop.seedPrice * 3}g)</button>
+          </div>
+        </div>`;
+      }).join('');
+      this.shopContent.querySelectorAll('[data-buy]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const el = btn as HTMLButtonElement;
+          this.engine.buySeed(el.dataset.buy as typeof CROP_ORDER[number], Number(el.dataset.qty));
+          this.renderShop();
+        });
+      });
+    } else if (this.activeShopTab === 'sell') {
+      const entries = (Object.keys(s.items) as ItemId[]).filter((id) => s.items[id] > 0);
+      if (entries.length === 0) {
+        this.shopContent.innerHTML = `<div class="shop-row"><div class="shop-row-info"><strong>Tas hasil masih kosong</strong><span>Panen kebun, ambil telur/susu, tambang ore, selam terumbu, atau memancing!</span></div></div>`;
+        return;
+      }
+      this.shopContent.innerHTML = entries
+        .map((id) => {
+          const def = ITEMS[id];
+          const qty = s.items[id];
+          return `<div class="shop-row">
+            <div class="shop-row-icon"><span class="icon-slot icon-md">${ITEM_ICONS[id]}</span></div>
+            <div class="shop-row-info">
+              <strong>${def.name} ×${qty}</strong>
+              <span>Harga satuan ${def.sellPrice}g (total ${def.sellPrice * qty}g)</span>
+            </div>
+            <div class="shop-row-actions">
+              <button type="button" class="btn-leaf" data-sell="${id}" data-qty="1">Jual 1</button>
+              ${qty > 1 ? `<button type="button" class="btn-ghost" data-sell="${id}" data-qty="${qty}">Semua</button>` : ''}
+            </div>
+          </div>`;
+        })
+        .join('');
+      this.shopContent.querySelectorAll('[data-sell]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const el = btn as HTMLButtonElement;
+          this.engine.sellItemDirect(el.dataset.sell as ItemId, Number(el.dataset.qty));
+          this.renderShop();
+        });
+      });
+    } else if (this.activeShopTab === 'upgrade') {
+      const nextHouse = HOUSE_UPGRADES.find((h) => h.level === s.houseLevel + 1);
+      const houseHtml = nextHouse
+        ? `<div class="shop-row">
+            <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.home}</span></div>
+            <div class="shop-row-info">
+              <strong>Upgrade Rumah: ${nextHouse.name}</strong>
+              <span>${nextHouse.description}</span>
+              <span>Syarat: ${nextHouse.price}g, ${nextHouse.woodCost} Kayu (${s.items.wood}), ${nextHouse.stoneCost} Batu (${s.items.stone})${nextHouse.goldOreCost > 0 ? `, ${nextHouse.goldOreCost} Emas (${s.items.gold_ore})` : ''}</span>
+            </div>
+            <div class="shop-row-actions">
+              <button type="button" class="btn-primary" id="btn-upg-house">Bangun</button>
+            </div>
+          </div>`
+        : `<div class="shop-row"><div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.home}</span></div><div class="shop-row-info"><strong>Resort Karang Agung (Maks)</strong><span>Rumah impianmu sudah maksimal! Stamina maks ${s.maxStamina}.</span></div></div>`;
+
+      this.shopContent.innerHTML =
+        `<div class="section-label">Rumah</div>` +
+        houseHtml +
+        `<div class="section-label">Peralatan</div>
+        <div class="shop-row">
+          <div class="shop-row-icon"><span class="icon-slot icon-md">${TOOL_ICONS.water}</span></div>
+          <div class="shop-row-info">
+            <strong>Penyiram Emas</strong>
+            <span>Kapasitas 40 &amp; siram 3 petak sejajar.</span>
+          </div>
+          <div class="shop-row-actions">
+            ${s.waterUpgraded ? `<button type="button" class="btn-ghost" disabled>Dimiliki</button>` : `<button type="button" class="btn-secondary" id="btn-upg-water">${WATER_UPGRADE_COST}g</button>`}
+          </div>
+        </div>
+        <div class="shop-row">
+          <div class="shop-row-icon"><span class="icon-slot icon-md">${TOOL_ICONS.hoe}</span></div>
+          <div class="shop-row-info">
+            <strong>Cangkul Besi</strong>
+            <span>Mencangkul 3 petak sejajar! (${HOE_UPGRADE_COST}g + ${HOE_UPGRADE_IRON} Bijih Besi, punya ${s.items.iron_ore})</span>
+          </div>
+          <div class="shop-row-actions">
+            ${s.hoeUpgraded ? `<button type="button" class="btn-ghost" disabled>Dimiliki</button>` : `<button type="button" class="btn-secondary" id="btn-upg-hoe">Upgrade</button>`}
+          </div>
+        </div>
+        <div class="shop-row">
+          <div class="shop-row-icon"><span class="icon-slot icon-md">${TOOL_ICONS.hammer}</span></div>
+          <div class="shop-row-info">
+            <strong>Beliung Emas</strong>
+            <span>2× hasil tambang &amp; hemat stamina! (${PICKAXE_UPGRADE_COST}g + ${PICKAXE_UPGRADE_GOLD} Bijih Emas, punya ${s.items.gold_ore})</span>
+          </div>
+          <div class="shop-row-actions">
+            ${s.pickaxeUpgraded ? `<button type="button" class="btn-ghost" disabled>Dimiliki</button>` : `<button type="button" class="btn-secondary" id="btn-upg-pick">Upgrade</button>`}
+          </div>
+        </div>`;
+
+      document.getElementById('btn-upg-house')?.addEventListener('click', () => {
+        this.engine.upgradeHouse();
+        this.renderShop();
+      });
+      document.getElementById('btn-upg-water')?.addEventListener('click', () => {
+        this.engine.upgradeWateringCan();
+        this.renderShop();
+      });
+      document.getElementById('btn-upg-hoe')?.addEventListener('click', () => {
+        this.engine.upgradeHoe();
+        this.renderShop();
+      });
+      document.getElementById('btn-upg-pick')?.addEventListener('click', () => {
+        this.engine.upgradePickaxe();
+        this.renderShop();
+      });
+    } else if (this.activeShopTab === 'animals') {
+      this.shopContent.innerHTML =
+        `<div class="section-label">Kapasitas Kandang: ${s.animals.length}/6 Hewan</div>` +
+        (['chicken', 'cow'] as const)
+          .map((kind) => {
+            const def = ANIMAL_DEFS[kind];
+            return `<div class="shop-row">
+              <div class="shop-row-icon"><span class="icon-slot icon-md">${kind === 'chicken' ? UI_ICONS.chicken : UI_ICONS.cow}</span></div>
+              <div class="shop-row-info">
+                <strong>${def.name}</strong>
+                <span>${def.description}</span>
+              </div>
+              <div class="shop-row-actions">
+                <button type="button" class="btn-primary" data-buy-ani="${kind}">Adopsi ${def.price}g</button>
+              </div>
+            </div>`;
+          })
+          .join('');
+      this.shopContent.querySelectorAll('[data-buy-ani]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.engine.buyAnimal((btn as HTMLButtonElement).dataset.buyAni as 'chicken' | 'cow');
+          this.renderShop();
+        });
+      });
+    } else {
+      this.shopContent.innerHTML = DECORATIONS.map((d) => {
+        const owned = s.decorations.includes(d.id);
+        return `<div class="shop-row">
+          <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.decor}</span></div>
+          <div class="shop-row-info">
+            <strong>${d.name}</strong>
+            <span>${d.description}</span>
+            <span>Syarat: ${d.price}g${d.woodCost ? `, ${d.woodCost} Kayu` : ''}${d.stoneCost ? `, ${d.stoneCost} Batu` : ''}</span>
+          </div>
+          <div class="shop-row-actions">
+            ${owned ? `<button type="button" class="btn-ghost" disabled>Terpasang</button>` : `<button type="button" class="btn-leaf" data-buy-decor="${d.id}">Pasang</button>`}
+          </div>
+        </div>`;
+      }).join('');
+      this.shopContent.querySelectorAll('[data-buy-decor]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.engine.buyDecoration((btn as HTMLButtonElement).dataset.buyDecor as typeof DECORATIONS[number]['id']);
+          this.renderShop();
+        });
+      });
+    }
+  }
+
+  openBag(): void {
+    if (!this.latest) return;
+    const s = this.latest;
+    this.closeAllInnerModals();
+    this.modalBackdrop.classList.remove('hidden');
+    this.bagModal.classList.remove('hidden');
+    this.engine.setPaused(true);
+
+    const ownedItems = (Object.keys(s.items) as ItemId[]).filter((id) => s.items[id] > 0);
+    const seedList = CROP_ORDER.filter((id) => s.seeds[id] > 0);
+
+    const stats = `<div class="stats-strip-4">
+      <div class="stat-box"><strong>${s.totalHarvested}</strong><span>Total Panen</span></div>
+      <div class="stat-box"><strong>${s.fishCaught}</strong><span>Ikan Didapat</span></div>
+      <div class="stat-box"><strong>${s.reefHealthPct}%</strong><span>Terumbu Karang</span></div>
+      <div class="stat-box"><strong>${s.totalEarnedAllTime}g</strong><span>Total Emas</span></div>
+    </div>`;
+
+    const festHtml = s.currentFestival
+      ? `<div class="shop-row fest-card">
+          <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
+          <div class="shop-row-info">
+            <strong>Hari Ini: ${s.currentFestival.name}!</strong>
+            <span>${s.currentFestival.description}</span>
+          </div>
+          ${s.festivalClaimed ? `<button type="button" class="btn-ghost" disabled>Selesai</button>` : `<button type="button" class="btn-primary" id="bag-claim-fest">Rayakan!</button>`}
+        </div>`
+      : `<div class="shop-row">
+          <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
+          <div class="shop-row-info">
+            <strong>Festival Berikutnya: ${s.nextFestivalName}</strong>
+            <span>Hari ke-${s.nextFestivalDay} musim ${s.seasonName} (sekarang Hari ${s.seasonDay})</span>
+          </div>
+        </div>`;
+
+    const npcsHtml =
+      `<div class="section-label">Pertemanan Warga</div>` +
+      NPC_ORDER.map((id) => {
+        const npc = NPCS[id];
+        const hearts = s.npcHearts[id];
+        const filled = Math.floor(hearts);
+        return `<div class="shop-row">
+          <div class="shop-row-icon" style="background:${npc.color};color:#fff;font-weight:800">${npc.name[0]}</div>
+          <div class="shop-row-info">
+            <strong>${npc.name} · ${npc.role}</strong>
+            <span class="heart-row">${'♥'.repeat(filled)}${'♡'.repeat(5 - filled)} (${hearts}/5)</span>
+            <span>Suka: ${npc.favorites.map((f) => ITEMS[f].name.split(' ')[0]).join(', ')}</span>
+          </div>
+        </div>`;
+      }).join('');
+
+    const aniHtml =
+      `<div class="section-label">Ternak (${s.animals.length}/6)</div>` +
+      s.animals
+        .map(
+          (a) => `<div class="shop-row">
+            <div class="shop-row-icon"><span class="icon-slot icon-md">${a.kind === 'chicken' ? UI_ICONS.chicken : UI_ICONS.cow}</span></div>
+            <div class="shop-row-info">
+              <strong>${a.name} (${ANIMAL_DEFS[a.kind].name})</strong>
+              <span>${a.produceReady ? 'Hasil siap diambil!' : 'Sudah/belum makan hari ini'} • ♥ ${a.hearts}/5</span>
+            </div>
+          </div>`
+        )
+        .join('');
+
+    const shipCard =
+      s.shippedTodayCount > 0
+        ? `<div class="shop-row"><div class="shop-row-info"><strong>Kotak Kirim Hari Ini: ${s.shippedTodayCount} barang</strong><span>Akan dicairkan +${s.shippedTodayValue}g saat tidur.</span></div></div>`
+        : '';
+
+    const itemsHtml =
+      `<div class="section-label">Isi Tas</div>` +
+      (ownedItems.length > 0
+        ? ownedItems
+            .map(
+              (id) => `<div class="shop-row">
+                <div class="shop-row-icon"><span class="icon-slot icon-md">${ITEM_ICONS[id]}</span></div>
+                <div class="shop-row-info">
+                  <strong>${ITEMS[id].name} ×${s.items[id]}</strong>
+                  <span>Nilai jual ${ITEMS[id].sellPrice}g / pcs</span>
+                </div>
+              </div>`
+            )
+            .join('')
+        : `<div class="shop-row"><div class="shop-row-info"><strong>Tas barang kosong</strong><span>Panen, tambang, selam, atau ambil hasil ternak!</span></div></div>`);
+
+    const seedsHtml = seedList
+      .map(
+        (id) => `<div class="shop-row">
+          <div class="shop-row-icon"><span class="icon-slot icon-md">${ITEM_ICONS[id]}</span></div>
+          <div class="shop-row-info">
+            <strong>Bibit ${CROPS[id].name}</strong>
+            <span>Tersisa ${s.seeds[id]} kantong</span>
+          </div>
+          <button type="button" class="btn-leaf" data-use-seed="${id}">Pakai</button>
+        </div>`
+      )
+      .join('');
+
+    this.bagContent.innerHTML = stats + festHtml + npcsHtml + aniHtml + shipCard + itemsHtml + seedsHtml;
+
+    document.getElementById('bag-claim-fest')?.addEventListener('click', () => {
+      this.engine.claimFestival();
+      this.openBag();
+    });
+    this.bagContent.querySelectorAll('[data-use-seed]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.engine.selectSeed((btn as HTMLButtonElement).dataset.useSeed as typeof CROP_ORDER[number]);
+        this.closeModals();
+      });
+    });
+  }
+
+  openNpcDialog(npcId: NpcId, greeting: string): void {
+    if (!this.latest) return;
+    const npc = NPCS[npcId];
+    const hearts = this.latest.npcHearts[npcId];
+    const giftedToday = this.latest.npcGiftedDay[npcId] === this.latest.day;
+
+    this.closeAllInnerModals();
+    this.modalBackdrop.classList.remove('hidden');
+    this.dialogModal.classList.remove('hidden');
+    this.engine.setPaused(true);
+
+    this.dialogAvatar.textContent = npc.name[0];
+    this.dialogAvatar.style.background = npc.color;
+    this.dialogName.innerHTML = `${npc.name} <span class="heart-row">${'♥'.repeat(Math.floor(hearts))}${'♡'.repeat(5 - Math.floor(hearts))}</span>`;
+
+    const giftItems = (Object.keys(this.latest.items) as ItemId[]).filter((id) => this.latest!.items[id] > 0).slice(0, 5);
+    const giftBlock =
+      !giftedToday && giftItems.length > 0
+        ? `<div class="gift-grid">${giftItems
+            .map(
+              (id) => `<button type="button" class="gift-chip" data-gift="${id}">
+                <span class="icon-slot icon-xs">${ITEM_ICONS[id]}</span>
+                <span>Beri ${ITEMS[id].name.split(' ')[0]}</span>
+              </button>`
+            )
+            .join('')}</div>`
+        : giftedToday
+          ? `<div style="font-size:0.76rem;color:#765c47;margin-bottom:8px;">Sudah diberi hadiah hari ini.</div>`
+          : `<div style="font-size:0.76rem;color:#765c47;margin-bottom:8px;">Bawa item di tas untuk memberi hadiah!</div>`;
+
+    this.dialogText.innerHTML = `${greeting}<div style="font-size:0.76rem;color:#8a6d52;margin-top:6px;">Favorit: <strong>${npc.favorites.map((f) => ITEMS[f].name).join(', ')}</strong></div>${giftBlock}`;
+
+    const actionBtns: string[] = [];
+    if (npcId === 'sari') {
+      actionBtns.push(`<button type="button" class="btn-primary" id="dlg-buy">Bibit</button>`);
+      actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-upg">Alat &amp; Rumah</button>`);
+      actionBtns.push(`<button type="button" class="btn-leaf" id="dlg-sell">Jual</button>`);
+    } else if (npcId === 'budi') {
+      actionBtns.push(`<button type="button" class="btn-primary" id="dlg-ani">Beli Ternak</button>`);
+      actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-mine">Masuk Tambang</button>`);
+    } else {
+      actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-reef">Menyelam Karang</button>`);
+    }
+    actionBtns.push(`<button type="button" class="btn-ghost" id="dlg-close">Tutup</button>`);
+    this.dialogActions.innerHTML = actionBtns.join('');
+
+    this.dialogText.querySelectorAll('[data-gift]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.engine.giftNpc(npcId, (btn as HTMLButtonElement).dataset.gift as ItemId);
+      });
+    });
+
+    document.getElementById('dlg-buy')?.addEventListener('click', () => this.openShop('buy'));
+    document.getElementById('dlg-sell')?.addEventListener('click', () => this.openShop('sell'));
+    document.getElementById('dlg-upg')?.addEventListener('click', () => this.openShop('upgrade'));
+    document.getElementById('dlg-ani')?.addEventListener('click', () => this.openShop('animals'));
+    document.getElementById('dlg-mine')?.addEventListener('click', () => {
+      this.closeModals();
+      this.engine.enterZone('mine');
+    });
+    document.getElementById('dlg-reef')?.addEventListener('click', () => {
+      this.closeModals();
+      this.engine.enterZone('reef');
+    });
+    document.getElementById('dlg-close')!.addEventListener('click', () => this.closeModals());
+  }
+
+  openDaySummary(summary: DailySummary): void {
+    this.closeAllInnerModals();
+    this.modalBackdrop.classList.remove('hidden');
+    this.summaryModal.classList.remove('hidden');
+    this.engine.setPaused(true);
+
+    this.summaryWeather.innerHTML = `<span class="icon-slot icon-lg">${summary.weather === 'rainy' ? UI_ICONS.rain : UI_ICONS.sun}</span>`;
+    this.summaryTitle.textContent = `Pagi Hari ${summary.nextDay}!`;
+    this.summarySubtitle.textContent = summary.festivalName
+      ? `🎉 Hari ini ${summary.festivalName}! Musim ${summary.seasonName}.`
+      : summary.weather === 'rainy'
+        ? `Musim ${summary.seasonName} • Hujan tropis menyiram seluruh kebunmu!`
+        : `Musim ${summary.seasonName} • Cuaca cerah & segar untuk bertani.`;
+
+    const lines: string[] = [];
+    if (summary.shipped.length > 0) {
+      summary.shipped.forEach((s) => {
+        lines.push(`<div class="summary-line"><span>${ITEMS[s.itemId].name} ×${s.qty}</span><span>+${s.qty * s.unitPrice}g</span></div>`);
+      });
+    } else {
+      lines.push(`<div class="summary-line"><span>Kiriman Hari ${summary.completedDay}</span><span>0g</span></div>`);
+    }
+    lines.push(`<div class="summary-line"><span>Tanaman tumbuh</span><span>${summary.cropsGrown} petak</span></div>`);
+    if (summary.animalsProduced > 0) {
+      lines.push(`<div class="summary-line"><span>Telur / Susu siap</span><span>${summary.animalsProduced} hewan</span></div>`);
+    }
+    lines.push(`<div class="summary-line summary-total"><span>Total Cair</span><span>+${summary.totalEarned}g</span></div>`);
+    this.summaryBody.innerHTML = lines.join('');
+  }
+
+  closeModals(): void {
+    this.closeAllInnerModals();
+    this.modalBackdrop.classList.add('hidden');
+    this.engine.setPaused(false);
+  }
+
+  private closeAllInnerModals(): void {
+    this.shopModal.classList.add('hidden');
+    this.bagModal.classList.add('hidden');
+    this.dialogModal.classList.add('hidden');
+    this.summaryModal.classList.add('hidden');
+  }
+
+  spawnPopup(text: string, sx: number, sy: number, color = '#fff7cc'): void {
+    const el = document.createElement('div');
+    el.className = 'world-popup';
+    el.textContent = text;
+    el.style.left = `${sx}px`;
+    el.style.top = `${sy}px`;
+    el.style.color = color;
+    this.popupLayer.appendChild(el);
+    window.setTimeout(() => el.remove(), 1100);
+  }
+
+  showToast(message: string, kind: 'info' | 'success' | 'warn' = 'info'): void {
+    const el = document.createElement('div');
+    el.className = `toast ${kind}`;
+    el.textContent = message;
+    this.toastLayer.appendChild(el);
+    while (this.toastLayer.children.length > 3) this.toastLayer.removeChild(this.toastLayer.firstChild!);
+    window.setTimeout(() => el.remove(), 3000);
+  }
+}

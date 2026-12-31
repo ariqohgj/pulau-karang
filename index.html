@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#32acc6" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2332acc6'/%3E%3Ccircle cx='32' cy='24' r='12' fill='%23ffd44f'/%3E%3Cpath d='M10 44c8-6 36-6 44 0-5 10-39 10-44 0z' fill='%23f4d9a6'/%3E%3Cpath d='M18 41c6-8 22-8 28 0-8 2-20 2-28 0z' fill='%236ec460'/%3E%3C/svg%3E"
+    />
+    <meta
+      name="description"
+      content="Pulau Karang — game bertani 3D tropis santai di browser yang siap di-port ke Android."
+    />
+    <title>Pulau Karang — Cozy Island Farm</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas" aria-label="Dunia 3D Pulau Karang"></canvas>
+
+      <!-- Floating world popups (e.g. +55g, Siram!, Panen!) -->
+      <div id="popup-layer" aria-hidden="true"></div>
+
+      <!-- Title Overlay (sits transparently over live rotating 3D island) -->
+      <section id="title-screen" class="title-screen" aria-label="Layar Mulai Pulau Karang">
+        <div class="title-card">
+          <div class="title-crest" aria-hidden="true"></div>
+          <h1 class="title-heading">Pulau Karang</h1>
+          <p class="title-subtitle">Berkebun santai di pulau tropis cerah</p>
+          <div class="title-actions">
+            <button id="btn-start" class="btn-primary btn-lg" type="button">
+              Mulai Bertani
+            </button>
+            <button id="btn-continue" class="btn-secondary btn-lg hidden" type="button">
+              Lanjutkan
+            </button>
+          </div>
+          <div class="title-controls-hint">
+            <span><strong>PC:</strong> WASD jalan • Klik / Spasi aksi • 1–7 alat</span>
+            <span><strong>HP:</strong> Joystick / Ketuk tanah &amp; tombol aksi</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Active Game HUD -->
+      <div id="hud" class="hud hidden">
+        <!-- Top Bar -->
+        <header class="hud-top">
+          <div class="hud-cluster">
+            <div class="glass-pill day-pill" id="hud-clock-card">
+              <span id="weather-icon" class="icon-slot icon-md" aria-hidden="true"></span>
+              <div class="day-text">
+                <strong id="hud-day">Semi · Hari 1</strong>
+                <span id="hud-time">06:30</span>
+              </div>
+            </div>
+            <div class="glass-pill gold-pill" id="hud-gold-card" title="Total Emas">
+              <span id="gold-icon" class="icon-slot icon-sm" aria-hidden="true"></span>
+              <strong id="hud-gold">150g</strong>
+            </div>
+          </div>
+
+          <div class="hud-cluster hud-cluster-right">
+            <div class="glass-pill stamina-pill" title="Stamina">
+              <span id="energy-icon" class="icon-slot icon-xs" aria-hidden="true"></span>
+              <div class="stamina-track">
+                <div id="stamina-fill" class="stamina-fill"></div>
+              </div>
+              <span id="hud-stamina" class="stamina-num">100</span>
+            </div>
+
+            <div class="hud-icon-group">
+              <button id="btn-bag" class="icon-btn" type="button" title="Tas (B)" aria-label="Buka Tas">
+                <span id="bag-btn-icon" class="icon-slot icon-sm"></span>
+              </button>
+              <button id="btn-shop" class="icon-btn" type="button" title="Toko Sari" aria-label="Buka Toko">
+                <span id="shop-btn-icon" class="icon-slot icon-sm"></span>
+              </button>
+              <button id="btn-audio" class="icon-btn" type="button" title="Suara & Musik" aria-label="Toggle Suara">
+                <span id="audio-btn-icon" class="icon-slot icon-sm"></span>
+              </button>
+              <button id="btn-camera" class="icon-btn" type="button" title="Putar Kamera (C)" aria-label="Putar Kamera">
+                <span id="camera-btn-icon" class="icon-slot icon-sm"></span>
+              </button>
+              <button id="btn-sleep-quick" class="icon-btn sleep-btn" type="button" title="Tidur / Ganti Hari" aria-label="Tidur">
+                <span id="sleep-btn-icon" class="icon-slot icon-sm"></span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Zone & Festival Floating Shortcut Pill -->
+        <div id="zone-bar" class="zone-bar">
+          <button id="btn-zone-mine" class="zone-chip" type="button" title="Masuk Gua Tambang">
+            <span id="mine-chip-icon" class="icon-slot icon-xs"></span>
+            <span>Tambang</span>
+          </button>
+          <button id="btn-zone-reef" class="zone-chip" type="button" title="Menyelam Terumbu Karang">
+            <span id="reef-chip-icon" class="icon-slot icon-xs"></span>
+            <span id="reef-chip-label">Selam 0%</span>
+          </button>
+          <button id="btn-zone-exit" class="zone-chip zone-exit hidden" type="button">
+            <span id="exit-chip-label">← Pulau</span>
+          </button>
+          <button id="btn-festival" class="zone-chip festival-chip hidden" type="button">
+            <span id="fest-chip-icon" class="icon-slot icon-xs"></span>
+            <span id="fest-chip-label">Festival!</span>
+          </button>
+        </div>
+
+        <!-- Fishing mini-game indicator -->
+        <div id="fishing-banner" class="fishing-banner hidden" role="status" aria-live="assertive">
+          <div id="fishing-text" class="fishing-text">Menunggu ikan...</div>
+          <div class="fishing-bar"><div id="fishing-progress" class="fishing-progress"></div></div>
+        </div>
+
+        <!-- Bottom Bar: Context Hint + Seed Selector + Hotbar -->
+        <footer class="hud-bottom">
+          <div id="context-banner" class="context-banner hidden" aria-live="polite"></div>
+          <div id="seed-picker" class="seed-picker hidden" role="tablist" aria-label="Pilih Bibit"></div>
+          <nav id="hotbar" class="hotbar" aria-label="Alat Bertani"></nav>
+        </footer>
+
+        <!-- Touch / Mobile Controls -->
+        <div id="touch-layer" class="touch-layer">
+          <div id="joystick-zone" class="joystick-zone" aria-label="Joystick Arah">
+            <div class="joystick-base">
+              <div id="joystick-knob" class="joystick-knob"></div>
+            </div>
+          </div>
+          <button id="btn-action" class="action-fab" type="button" aria-label="Tombol Aksi">
+            <span id="action-fab-icon" class="icon-slot icon-md"></span>
+            <span id="action-fab-label" class="action-fab-label">Aksi</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Modal Backdrop -->
+      <div id="modal-backdrop" class="modal-backdrop hidden">
+        <!-- Shop Modal -->
+        <section id="shop-modal" class="modal-card modal-wide hidden" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+          <div class="modal-header">
+            <div>
+              <h2 id="shop-title">Toko Pulau Karang</h2>
+              <p class="modal-subtitle">Bibit, ternak, upgrade alat/rumah &amp; dekorasi pulau</p>
+            </div>
+            <button id="btn-close-shop" class="btn-close" type="button" aria-label="Tutup">×</button>
+          </div>
+          <div class="modal-tabs" role="tablist">
+            <button id="tab-buy" class="tab-btn active" type="button" role="tab">Bibit</button>
+            <button id="tab-sell" class="tab-btn" type="button" role="tab">Jual</button>
+            <button id="tab-upgrade" class="tab-btn" type="button" role="tab">Alat &amp; Rumah</button>
+            <button id="tab-animals" class="tab-btn" type="button" role="tab">Ternak</button>
+            <button id="tab-decor" class="tab-btn" type="button" role="tab">Dekorasi</button>
+          </div>
+          <div id="shop-content" class="modal-body"></div>
+          <div class="modal-footer">
+            <span class="footer-gold">Emas: <strong id="shop-gold">200g</strong></span>
+            <span id="shop-note" class="footer-note">Hasil di Kotak Kirim dicairkan saat tidur</span>
+          </div>
+        </section>
+
+        <!-- Bag / Relations / Festival Modal -->
+        <section id="bag-modal" class="modal-card hidden" role="dialog" aria-modal="true" aria-labelledby="bag-title">
+          <div class="modal-header">
+            <div>
+              <h2 id="bag-title">Tas, Warga &amp; Festival</h2>
+              <p class="modal-subtitle">Hasil panen, pertemanan warga, dan jadwal festival</p>
+            </div>
+            <button id="btn-close-bag" class="btn-close" type="button" aria-label="Tutup">×</button>
+          </div>
+          <div id="bag-content" class="modal-body"></div>
+          <div class="modal-footer">
+            <span id="save-status" class="footer-note">Tersimpan otomatis di perangkat</span>
+            <button id="btn-reset-save" class="btn-danger-soft" type="button">Reset Pulau</button>
+          </div>
+        </section>
+
+        <!-- NPC Dialogue Modal -->
+        <section id="dialog-modal" class="dialog-card hidden" role="dialog" aria-modal="true" aria-labelledby="dialog-name">
+          <div class="dialog-avatar" id="dialog-avatar">S</div>
+          <div class="dialog-content">
+            <h3 id="dialog-name">Sari</h3>
+            <p id="dialog-text"></p>
+            <div class="dialog-actions" id="dialog-actions"></div>
+          </div>
+        </section>
+
+        <!-- Daily Summary Modal (Sleep Transition) -->
+        <section id="summary-modal" class="modal-card summary-card hidden" role="dialog" aria-modal="true" aria-labelledby="summary-title">
+          <div class="summary-badge" id="summary-weather"></div>
+          <h2 id="summary-title">Hari Baru!</h2>
+          <p id="summary-subtitle" class="modal-subtitle"></p>
+          <div id="summary-body" class="summary-body"></div>
+          <div class="summary-actions">
+            <button id="btn-next-day" class="btn-primary btn-lg" type="button">Mulai Pagi</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Toast container -->
+      <div id="toast-layer" class="toast-layer" aria-live="polite"></div>
+
+      <!-- Day transition fade veil -->
+      <div id="fade-veil" class="fade-veil" aria-hidden="true"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

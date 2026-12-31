@@ -1,0 +1,18 @@
+import './style.css';
+import { GameEngine } from './game/engine';
+import { HudController } from './ui/hud';
+
+const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+
+let hud: HudController;
+
+const engine = new GameEngine(canvas, {
+  onHudUpdate: (snapshot) => hud?.update(snapshot),
+  onPopup: (text, x, y, color) => hud?.spawnPopup(text, x, y, color),
+  onToast: (message, kind) => hud?.showToast(message, kind),
+  onOpenShop: (tab) => hud?.openShop(tab),
+  onOpenNpcDialog: (npcId, text) => hud?.openNpcDialog(npcId, text),
+  onDaySummary: (summary) => hud?.openDaySummary(summary),
+});
+
+hud = new HudController(engine);

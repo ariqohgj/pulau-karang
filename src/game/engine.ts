@@ -1,0 +1,2190 @@
+import * as THREE from 'three';
+import {
+  ANIMAL_DEFS,
+  CROPS,
+  CROP_ORDER,
+  DECORATIONS,
+  HOE_UPGRADE_COST,
+  HOE_UPGRADE_IRON,
+  HOUSE_UPGRADES,
+  ITEMS,
+  NPCS,
+  NPC_ORDER,
+  PICKAXE_UPGRADE_COST,
+  PICKAXE_UPGRADE_GOLD,
+  WATER_UPGRADE_COST,
+  createEmptyItems,
+  createInitialAnimals,
+  createInitialForages,
+  createInitialSave,
+  formatTime,
+  getFestivalForDay,
+  getNextFestival,
+  getSeasonDay,
+  getSeasonName,
+  gridToWorld,
+  worldToGrid,
+} from './data';
+import { createAnimalRig, type AnimalRig } from './animals';
+import { CozyAudio } from './audio';
+import { createFarmerCharacter, type CharacterRig } from './character';
+import { createTextures, type TextureBundle } from './textures';
+import type {
+  AnimalKind,
+  ContextPrompt,
+  CropId,
+  DailySummary,
+  DecorationId,
+  FishingPhase,
+  HudSnapshot,
+  ItemId,
+  MineNodeState,
+  NpcId,
+  PlotState,
+  ReefNodeState,
+  SaveData,
+  ShippedEntry,
+  ToolId,
+  ZoneId,
+} from './types';
+import {
+  POIS,
+  buildCropMesh,
+  buildForageMesh,
+  buildIslandWorld,
+  buildObstacleMesh,
+  syncDecorationGroup,
+  type WorldRefs,
+} from './worldBuilder';
+import {
+  MINE_POIS,
+  REEF_POIS,
+  buildMineNodeMesh,
+  buildMineNodesForFloor,
+  buildMineZone,
+  buildReefNodeMesh,
+  buildReefNodes,
+  buildReefZone,
+  type MineZoneRefs,
+  type ReefZoneRefs,
+} from './zones';
+
+const SAVE_KEY = 'pulau_karang_save_v1';
+
+interface Particle {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  life: number;
+  maxLife: number;
+  gravity: number;
+}
+
+export interface EngineCallbacks {
+  onHudUpdate: (snapshot: HudSnapshot) => void;
+  onPopup: (text: string, screenX: number, screenY: number, color?: string) => void;
+  onToast: (message: string, kind?: 'info' | 'success' | 'warn') => void;
+  onOpenShop: (initialTab?: 'buy' | 'sell' | 'upgrade' | 'animals' | 'decor') => void;
+  onOpenNpcDialog: (npcId: NpcId, text: string) => void;
+  onDaySummary: (summary: DailySummary) => void;
+}
+
+export class GameEngine {
+  private canvas: HTMLCanvasElement;
+  private cb: EngineCallbacks;
+  private audio = new CozyAudio();
+
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+  private renderer: THREE.WebGLRenderer;
+  private textures: TextureBundle;
+  private world: WorldRefs;
+  private mineZone: MineZoneRefs;
+  private reefZone: ReefZoneRefs;
+  private player: CharacterRig;
+  private animalRigs = new Map<string, AnimalRig>();
+
+  private sunLight: THREE.DirectionalLight;
+  private hemiLight: THREE.HemisphereLight;
+  private reticle: THREE.Mesh;
+  private rainPoints: THREE.Points;
+  private particles: Particle[] = [];
+  private particleGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+
+  private raycaster = new THREE.Raycaster();
+  private pointerNdc = new THREE.Vector2();
+
+  private state: SaveData;
+  private zone: ZoneId = 'island';
+  private mineNodes: MineNodeState[] = [];
+  private reefNodes: ReefNodeState[] = [];
+
+  private started = false;
+  private paused = false;
+  private transitioning = false;
+
+  // Input
+  private keys = new Set<string>();
+  private joyVec = { x: 0, y: 0 };
+  private moveTarget: THREE.Vector3 | null = null;
+  private pendingInteract: (() => void) | null = null;
+  private hoveredTarget: { kind: string; gx?: number; gz?: number; forageId?: string } | null = null;
+
+  // Camera
+  private cameraYaw = 0;
+  private targetCameraYaw = 0;
+  private cameraDistance = 16.0;
+  private cameraPreset = 0;
+
+  // Fishing
+  private fishingPhase: FishingPhase = 'idle';
+  private fishingTimer = 0;
+  private fishingWindow = 0;
+  private bobberMesh: THREE.Mesh;
+
+  private rafId = 0;
+  private lastTime = 0;
+  private elapsed = 0;
+  private hudSyncTimer = 0;
+  private timeAccum = 0;
+  private plotMap = new Map<string, PlotState>();
+
+  constructor(canvas: HTMLCanvasElement, callbacks: EngineCallbacks) {
+    this.canvas = canvas;
+    this.cb = callbacks;
+
+    this.state = this.loadSave() ?? createInitialSave();
+    this.rebuildPlotMap();
+
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
+
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.FogExp2(0xbfeeff, 0.011);
+
+    this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 160);
+    this.camera.position.set(0, 12.5, 17.5);
+
+    this.hemiLight = new THREE.HemisphereLight(0xc2f0ff, 0x7aa95d, 0.9);
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xfff4d6, 1.55);
+    this.sunLight.position.set(14, 22, 12);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.camera.near = 2;
+    this.sunLight.shadow.camera.far = 70;
+    const d = 22;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.0005;
+    this.scene.add(this.sunLight);
+
+    this.textures = createTextures();
+    this.world = buildIslandWorld(this.scene, this.textures, this.state.plots);
+    this.mineZone = buildMineZone();
+    this.scene.add(this.mineZone.group);
+    this.reefZone = buildReefZone();
+    this.scene.add(this.reefZone.group);
+
+    this.player = createFarmerCharacter(this.textures.shadowBlob);
+    this.player.root.position.set(0, 0, -2.5);
+    this.player.setTool(this.state.selectedTool);
+    this.scene.add(this.player.root);
+
+    this.reticle = new THREE.Mesh(
+      new THREE.RingGeometry(0.56, 0.68, 4),
+      new THREE.MeshBasicMaterial({ color: 0xffe566, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+    );
+    this.reticle.rotation.x = -Math.PI / 2;
+    this.reticle.rotation.z = Math.PI / 4;
+    this.reticle.position.y = 0.14;
+    this.reticle.visible = false;
+    this.scene.add(this.reticle);
+
+    const rainCount = 260;
+    const rainPos = new Float32Array(rainCount * 3);
+    for (let i = 0; i < rainCount; i++) {
+      rainPos[i * 3] = (Math.random() - 0.5) * 36;
+      rainPos[i * 3 + 1] = Math.random() * 18;
+      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 36;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    this.rainPoints = new THREE.Points(
+      rainGeo,
+      new THREE.PointsMaterial({ color: 0xc2ebff, size: 0.18, transparent: true, opacity: 0.72 })
+    );
+    this.rainPoints.visible = false;
+    this.world.islandGroup.add(this.rainPoints);
+
+    this.bobberMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0xff5a5f, roughness: 0.3 })
+    );
+    this.bobberMesh.visible = false;
+    this.world.islandGroup.add(this.bobberMesh);
+
+    this.mineNodes = buildMineNodesForFloor(this.state.mineFloor);
+    this.reefNodes = buildReefNodes();
+
+    this.syncAllPlotMeshes();
+    this.syncForageMeshes();
+    this.syncAnimalMeshes();
+    this.syncMineNodes();
+    this.syncReefNodes();
+    this.syncHouseAndDecorations();
+    this.syncFestivalVisuals();
+    this.updateAtmosphere();
+
+    this.bindEvents();
+    this.handleResize();
+
+    this.lastTime = performance.now();
+    this.emitHud();
+    this.loop(this.lastTime);
+  }
+
+  hasSave(): boolean {
+    try {
+      return Boolean(localStorage.getItem(SAVE_KEY));
+    } catch {
+      return false;
+    }
+  }
+
+  startGame(reset = false): void {
+    this.audio.unlock();
+    this.audio.playClick();
+    if (reset) {
+      this.state = createInitialSave();
+      this.zone = 'island';
+      this.mineNodes = buildMineNodesForFloor(1);
+      this.reefNodes = buildReefNodes();
+      this.rebuildPlotMap();
+      this.syncAllPlotMeshes();
+      this.syncForageMeshes();
+      this.syncAnimalMeshes();
+      this.syncMineNodes();
+      this.syncReefNodes();
+      this.syncHouseAndDecorations();
+      this.syncFestivalVisuals();
+      this.applyZoneVisibility();
+      this.player.root.position.set(0, 0, -2.5);
+      this.player.root.rotation.y = 0;
+      this.player.setTool(this.state.selectedTool);
+      this.persistSave();
+    }
+    this.started = true;
+    this.paused = false;
+    this.targetCameraYaw = 0;
+    this.cameraPreset = 0;
+    this.emitHud();
+  }
+
+  setPaused(flag: boolean): void {
+    this.paused = flag;
+    if (flag) {
+      this.keys.clear();
+      this.joyVec.x = 0;
+      this.joyVec.y = 0;
+      this.moveTarget = null;
+    }
+  }
+
+  setJoystick(x: number, y: number): void {
+    this.joyVec.x = x;
+    this.joyVec.y = y;
+    if (Math.abs(x) > 0.08 || Math.abs(y) > 0.08) {
+      this.moveTarget = null;
+      this.pendingInteract = null;
+    }
+  }
+
+  selectTool(tool: ToolId): void {
+    this.audio.unlock();
+    if (this.fishingPhase !== 'idle' && tool !== 'rod') {
+      this.cancelFishing();
+    }
+    this.state.selectedTool = tool;
+    this.player.setTool(tool);
+    this.audio.playClick();
+    this.emitHud();
+  }
+
+  selectSeed(seed: CropId): void {
+    this.audio.unlock();
+    this.state.selectedSeed = seed;
+    this.state.selectedTool = 'seed';
+    this.player.setTool('seed');
+    this.audio.playClick();
+    this.emitHud();
+  }
+
+  cycleSeed(): void {
+    const idx = CROP_ORDER.indexOf(this.state.selectedSeed);
+    this.selectSeed(CROP_ORDER[(idx + 1) % CROP_ORDER.length]);
+  }
+
+  cycleCameraAngle(): void {
+    this.audio.unlock();
+    this.audio.playClick();
+    this.cameraPreset = (this.cameraPreset + 1) % 3;
+    this.targetCameraYaw = [0, 0.58, -0.58][this.cameraPreset];
+  }
+
+  toggleAudio(): boolean {
+    const enabled = this.audio.toggle();
+    this.emitHud();
+    return enabled;
+  }
+
+  // ---- Zone Switching (Island <-> Mine Cave <-> Coral Reef) ----
+  enterZone(target: ZoneId): void {
+    if (this.transitioning || this.zone === target) return;
+    this.transitioning = true;
+    this.paused = true;
+    this.cancelFishing();
+    this.moveTarget = null;
+    this.pendingInteract = null;
+    this.audio.playSplash();
+
+    const veil = document.getElementById('fade-veil');
+    if (veil) veil.classList.add('active');
+
+    window.setTimeout(() => {
+      this.zone = target;
+      this.applyZoneVisibility();
+      if (target === 'mine') {
+        this.mineNodes = buildMineNodesForFloor(this.state.mineFloor);
+        this.syncMineNodes();
+        this.player.root.position.set(0, 0, 4.2);
+        this.player.root.rotation.y = Math.PI;
+        this.selectTool('hammer');
+        this.cb.onToast(`Masuk Gua Tambang Lantai ${this.state.mineFloor}! Pecahkan batu ore dengan Palu.`, 'info');
+      } else if (target === 'reef') {
+        this.syncReefNodes();
+        this.player.root.position.set(0, 0, 4.3);
+        this.player.root.rotation.y = Math.PI;
+        this.cb.onToast('Menyelam di Terumbu Karang! Bersihkan sampah & kumpulkan mutiara.', 'info');
+      } else {
+        this.player.root.position.set(0, 0, 10.6);
+        this.player.root.rotation.y = Math.PI;
+      }
+      this.updateAtmosphere();
+      this.emitHud();
+      if (veil) veil.classList.remove('active');
+      this.paused = false;
+      this.transitioning = false;
+    }, 380);
+  }
+
+  private applyZoneVisibility(): void {
+    this.world.islandGroup.visible = this.zone === 'island';
+    this.mineZone.group.visible = this.zone === 'mine';
+    this.reefZone.group.visible = this.zone === 'reef';
+    if (this.zone !== 'island') {
+      this.reticle.visible = false;
+    }
+  }
+
+  private descendMineFloor(): void {
+    if (this.transitioning) return;
+    if (this.state.mineFloor >= 5) {
+      this.cb.onToast('Ini lantai terdalam (Lt. 5) — penuh Emas & Kristal Laut!', 'info');
+      return;
+    }
+    this.state.mineFloor += 1;
+    this.state.mineMaxFloor = Math.max(this.state.mineMaxFloor, this.state.mineFloor);
+    this.mineNodes = buildMineNodesForFloor(this.state.mineFloor);
+    this.syncMineNodes();
+    this.player.root.position.set(0, 0, 4.2);
+    this.audio.playRock();
+    this.cb.onToast(`Turun ke Gua Tambang Lantai ${this.state.mineFloor}!`, 'success');
+    this.persistSave();
+    this.emitHud();
+  }
+
+  // ---- Shop / Upgrades / Livestock / Decorations ----
+  buySeed(cropId: CropId, qty = 1): boolean {
+    const cost = CROPS[cropId].seedPrice * qty;
+    if (this.state.gold < cost) {
+      this.audio.playError();
+      this.cb.onToast('Emas belum cukup untuk bibit ini.', 'warn');
+      return false;
+    }
+    this.state.gold -= cost;
+    this.state.seeds[cropId] += qty;
+    this.state.selectedSeed = cropId;
+    this.audio.playCoin();
+    this.persistSave();
+    this.cb.onToast(`Membeli ${qty}× bibit ${CROPS[cropId].name}!`, 'success');
+    this.emitHud();
+    return true;
+  }
+
+  sellItemDirect(itemId: ItemId, qty = 1): boolean {
+    const have = this.state.items[itemId] ?? 0;
+    if (have <= 0) return false;
+    const sellQty = Math.min(have, qty);
+    const gain = ITEMS[itemId].sellPrice * sellQty;
+    this.state.items[itemId] -= sellQty;
+    this.state.gold += gain;
+    this.state.totalEarnedAllTime += gain;
+    this.audio.playCoin();
+    this.persistSave();
+    this.cb.onToast(`Terjual ${sellQty}× ${ITEMS[itemId].name} (+${gain}g)`, 'success');
+    this.emitHud();
+    return true;
+  }
+
+  upgradeWateringCan(): boolean {
+    if (this.state.waterUpgraded) return false;
+    if (this.state.gold < WATER_UPGRADE_COST) {
+      this.audio.playError();
+      this.cb.onToast(`Butuh ${WATER_UPGRADE_COST}g untuk Penyiram Emas.`, 'warn');
+      return false;
+    }
+    this.state.gold -= WATER_UPGRADE_COST;
+    this.state.waterUpgraded = true;
+    this.state.waterMax = 40;
+    this.state.waterLevel = 40;
+    this.audio.playNewDay();
+    this.persistSave();
+    this.cb.onToast('Penyiram Emas aktif! Kapasitas 40 & siram 3 petak sejajar.', 'success');
+    this.emitHud();
+    return true;
+  }
+
+  upgradeHoe(): boolean {
+    if (this.state.hoeUpgraded) return false;
+    if (this.state.gold < HOE_UPGRADE_COST || this.state.items.iron_ore < HOE_UPGRADE_IRON) {
+      this.audio.playError();
+      this.cb.onToast(`Butuh ${HOE_UPGRADE_COST}g & ${HOE_UPGRADE_IRON} Bijih Besi.`, 'warn');
+      return false;
+    }
+    this.state.gold -= HOE_UPGRADE_COST;
+    this.state.items.iron_ore -= HOE_UPGRADE_IRON;
+    this.state.hoeUpgraded = true;
+    this.audio.playNewDay();
+    this.persistSave();
+    this.cb.onToast('Cangkul Besi aktif! Mencangkul 3 petak sejajar sekaligus.', 'success');
+    this.emitHud();
+    return true;
+  }
+
+  upgradePickaxe(): boolean {
+    if (this.state.pickaxeUpgraded) return false;
+    if (this.state.gold < PICKAXE_UPGRADE_COST || this.state.items.gold_ore < PICKAXE_UPGRADE_GOLD) {
+      this.audio.playError();
+      this.cb.onToast(`Butuh ${PICKAXE_UPGRADE_COST}g & ${PICKAXE_UPGRADE_GOLD} Bijih Emas.`, 'warn');
+      return false;
+    }
+    this.state.gold -= PICKAXE_UPGRADE_COST;
+    this.state.items.gold_ore -= PICKAXE_UPGRADE_GOLD;
+    this.state.pickaxeUpgraded = true;
+    this.audio.playNewDay();
+    this.persistSave();
+    this.cb.onToast('Beliung Emas aktif! Hasil tambang 2× & jauh lebih kuat!', 'success');
+    this.emitHud();
+    return true;
+  }
+
+  upgradeHouse(): boolean {
+    const nextDef = HOUSE_UPGRADES.find((h) => h.level === this.state.houseLevel + 1);
+    if (!nextDef) return false;
+    if (
+      this.state.gold < nextDef.price ||
+      this.state.items.wood < nextDef.woodCost ||
+      this.state.items.stone < nextDef.stoneCost ||
+      this.state.items.gold_ore < nextDef.goldOreCost
+    ) {
+      this.audio.playError();
+      this.cb.onToast('Emas atau material (Kayu/Batu/Emas) belum cukup.', 'warn');
+      return false;
+    }
+    this.state.gold -= nextDef.price;
+    this.state.items.wood -= nextDef.woodCost;
+    this.state.items.stone -= nextDef.stoneCost;
+    this.state.items.gold_ore -= nextDef.goldOreCost;
+    this.state.houseLevel = nextDef.level;
+    this.state.maxStamina = nextDef.maxStamina;
+    this.state.stamina = nextDef.maxStamina;
+    this.syncHouseAndDecorations();
+    this.audio.playNewDay();
+    this.spawnBurst(0, 3.0, -7.2, 0xffe46b, 22, 5.2);
+    this.persistSave();
+    this.cb.onToast(`Rumah naik ke ${nextDef.name}! Stamina maks ${nextDef.maxStamina}!`, 'success');
+    this.emitHud();
+    return true;
+  }
+
+  buyAnimal(kind: AnimalKind): boolean {
+    if (this.state.animals.length >= 6) {
+      this.cb.onToast('Kandang sudah penuh (maksimal 6 hewan)!', 'warn');
+      return false;
+    }
+    const def = ANIMAL_DEFS[kind];
+    if (this.state.gold < def.price) {
+      this.audio.playError();
+      this.cb.onToast(`Emas belum cukup (${def.price}g).`, 'warn');
+      return false;
+    }
+    this.state.gold -= def.price;
+    const namesChicken = ['Koko', 'Piko', 'Ceri', 'Bulu'];
+    const namesCow = ['Mila', 'Susu', 'Bintang', 'Putih'];
+    const countKind = this.state.animals.filter((a) => a.kind === kind).length;
+    const name = kind === 'chicken' ? namesChicken[countKind % namesChicken.length] : namesCow[countKind % namesCow.length];
+    const ax = -10.5 - (this.state.animals.length % 3) * 1.1;
+    const az = 1.6 + Math.floor(this.state.animals.length / 3) * 1.4;
+    this.state.animals.push({
+      id: `ani-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+      kind,
+      name,
+      x: ax,
+      z: az,
+      pettedToday: false,
+      fedToday: true,
+      produceReady: false,
+      hearts: 1,
+    });
+    this.syncAnimalMeshes();
+    this.audio.playHarvest();
+    this.persistSave();
+    this.cb.onToast(`${name} (${def.name}) kini tinggal di kandang barat!`, 'success');
+    this.emitHud();
+    return true;
+  }
+
+  buyDecoration(id: DecorationId): boolean {
+    if (this.state.decorations.includes(id)) return false;
+    const def = DECORATIONS.find((d) => d.id === id);
+    if (!def) return false;
+    if (
+      this.state.gold < def.price ||
+      this.state.items.wood < def.woodCost ||
+      this.state.items.stone < def.stoneCost
+    ) {
+      this.audio.playError();
+      this.cb.onToast('Emas atau bahan (Kayu/Batu) belum cukup.', 'warn');
+      return false;
+    }
+    this.state.gold -= def.price;
+    this.state.items.wood -= def.woodCost;
+    this.state.items.stone -= def.stoneCost;
+    this.state.decorations.push(id);
+    this.syncHouseAndDecorations();
+    this.audio.playNewDay();
+    this.spawnBurst(def.x, 1.0, def.z, 0xffe46b, 16, 4.0);
+    this.persistSave();
+    this.cb.onToast(`${def.name} terpasang di Pulau Karang!`, 'success');
+    this.emitHud();
+    return true;
+  }
+
+  giftNpc(npcId: NpcId, itemId: ItemId): boolean {
+    if (this.state.npcGiftedDay[npcId] === this.state.day) {
+      this.cb.onToast(`Sudah memberi hadiah ke ${NPCS[npcId].name} hari ini.`, 'info');
+      return false;
+    }
+    if ((this.state.items[itemId] ?? 0) <= 0) return false;
+    this.state.items[itemId] -= 1;
+    this.state.npcGiftedDay[npcId] = this.state.day;
+    const npc = NPCS[npcId];
+    const isFav = npc.favorites.includes(itemId);
+    const delta = isFav ? 1 : 0.4;
+    this.state.npcHearts[npcId] = Math.min(5, Math.round((this.state.npcHearts[npcId] + delta) * 10) / 10);
+    this.audio.playHarvest();
+    this.persistSave();
+    this.cb.onOpenNpcDialog(npcId, isFav ? npc.giftThanks : npc.giftNeutral);
+    this.cb.onToast(`${npc.name} senang! Hati +${isFav ? '1.0' : '0.4'}`, 'success');
+    this.emitHud();
+    return true;
+  }
+
+  claimFestival(): void {
+    const fest = getFestivalForDay(this.state.day);
+    if (!fest) return;
+    if (this.state.festivalClaimedDays.includes(this.state.day)) {
+      this.cb.onToast(`Hadiah ${fest.name} sudah diklaim hari ini!`, 'info');
+      return;
+    }
+    this.state.festivalClaimedDays.push(this.state.day);
+    this.state.gold += fest.rewardGold;
+    this.state.totalEarnedAllTime += fest.rewardGold;
+    this.state.items[fest.rewardItem] += 1;
+    NPC_ORDER.forEach((id) => {
+      this.state.npcHearts[id] = Math.min(5, this.state.npcHearts[id] + 0.5);
+    });
+    this.audio.playNewDay();
+    this.spawnBurst(0, 2.2, 0, 0xffd166, 26, 5.5);
+    this.persistSave();
+    this.cb.onToast(
+      `Selamat ${fest.name}! +${fest.rewardGold}g, +1 ${ITEMS[fest.rewardItem].name}, & hati warga naik!`,
+      'success'
+    );
+    this.emitHud();
+  }
+
+  shipAllInventory(): number {
+    let count = 0;
+    let total = 0;
+    (Object.keys(this.state.items) as ItemId[]).forEach((id) => {
+      const qty = this.state.items[id];
+      if (qty > 0 && ITEMS[id].category !== 'material') {
+        this.state.shippedToday[id] += qty;
+        this.state.items[id] = 0;
+        count += qty;
+        total += qty * ITEMS[id].sellPrice;
+      }
+    });
+    if (count > 0) {
+      this.audio.playCoin();
+      this.popupAtWorld(`+${count} ke Kotak (${total}g)`, POIS.shippingBin.x, 1.8, POIS.shippingBin.z, '#ffda59');
+      this.cb.onToast(`${count} hasil dimasukkan ke Kotak Kirim (${total}g cair saat tidur).`, 'success');
+      this.persistSave();
+      this.emitHud();
+    } else {
+      this.cb.onToast('Belum ada hasil panen/ikan/tambang/ternak untuk dikirim.', 'info');
+    }
+    return count;
+  }
+
+  // ---- Primary Contextual Action ----
+  triggerPrimaryAction(): void {
+    this.audio.unlock();
+    if (!this.started || this.paused || this.transitioning) return;
+
+    if (this.zone === 'mine') {
+      this.triggerMineAction();
+      return;
+    }
+    if (this.zone === 'reef') {
+      this.triggerReefAction();
+      return;
+    }
+
+    if (this.fishingPhase === 'bite') {
+      this.completeFishingCatch();
+      return;
+    }
+    if (this.fishingPhase === 'waiting') {
+      this.cancelFishing();
+      this.cb.onToast('Pancing ditarik.', 'info');
+      return;
+    }
+
+    const pos = this.player.root.position;
+
+    // Forage
+    const forage = this.findNearestForage(2.2);
+    if (forage) {
+      this.collectForage(forage.id);
+      return;
+    }
+
+    // Animals
+    const nearAnimal = this.findNearestAnimal(2.2);
+    if (nearAnimal) {
+      this.interactWithAnimal(nearAnimal.id);
+      return;
+    }
+
+    // NPCs & POIs
+    if (pos.distanceTo(POIS.feedTrough) < 2.2) {
+      this.feedAllAnimals();
+      return;
+    }
+    if (pos.distanceTo(POIS.mineEntrance) < 3.0) {
+      this.enterZone('mine');
+      return;
+    }
+    if (pos.distanceTo(POIS.diveBuoy) < 2.9) {
+      this.enterZone('reef');
+      return;
+    }
+    if (pos.distanceTo(POIS.sariNpc) < 2.4 || pos.distanceTo(POIS.shopStall) < 2.7) {
+      this.interactWithNpc('sari');
+      return;
+    }
+    if (pos.distanceTo(POIS.budiNpc) < 2.4) {
+      this.interactWithNpc('budi');
+      return;
+    }
+    if (pos.distanceTo(POIS.mayaNpc) < 2.4) {
+      this.interactWithNpc('maya');
+      return;
+    }
+    if (pos.distanceTo(POIS.shippingBin) < 2.3) {
+      this.shipAllInventory();
+      return;
+    }
+    if (pos.distanceTo(POIS.well) < 2.4) {
+      this.refillWateringCan();
+      return;
+    }
+    if (pos.distanceTo(POIS.houseDoor) < 2.6) {
+      this.sleepToNextDay();
+      return;
+    }
+    if (pos.distanceTo(POIS.dockEnd) < 2.9 && (this.state.selectedTool === 'rod' || pos.z > 13.4)) {
+      this.selectTool('rod');
+      this.startFishing();
+      return;
+    }
+
+    const targetPlot = this.getTargetedPlot();
+    if (targetPlot) {
+      this.interactWithPlot(targetPlot);
+      return;
+    }
+
+    if (this.state.selectedTool === 'rod' && pos.z > 11.5) {
+      this.startFishing();
+    } else {
+      this.player.triggerSwing();
+    }
+  }
+
+  private triggerMineAction(): void {
+    const pos = this.player.root.position;
+    if (pos.distanceTo(MINE_POIS.exitLadder) < 2.4) {
+      this.enterZone('island');
+      return;
+    }
+    if (pos.distanceTo(MINE_POIS.downLadder) < 2.4) {
+      this.descendMineFloor();
+      return;
+    }
+    const near = this.findNearestMineNode(2.4);
+    if (near) {
+      this.hitMineNode(near.id);
+    } else {
+      this.player.triggerSwing();
+    }
+  }
+
+  private triggerReefAction(): void {
+    const pos = this.player.root.position;
+    if (pos.distanceTo(REEF_POIS.surfaceBuoy) < 2.6) {
+      this.enterZone('island');
+      return;
+    }
+    const near = this.findNearestReefNode(2.4);
+    if (near) {
+      this.interactReefNode(near.id);
+    }
+  }
+
+  private interactWithAnimal(id: string): void {
+    const ani = this.state.animals.find((a) => a.id === id);
+    if (!ani) return;
+    const def = ANIMAL_DEFS[ani.kind];
+    if (ani.produceReady) {
+      ani.produceReady = false;
+      this.state.items[def.produce] += 1;
+      this.audio.playHarvest();
+      this.spawnBurst(ani.x, 1.0, ani.z, 0xffe46b, 12, 3.4);
+      this.popupAtWorld(`+1 ${ITEMS[def.produce].name}`, ani.x, 1.5, ani.z, '#fff3a1');
+    } else if (!ani.pettedToday) {
+      ani.pettedToday = true;
+      ani.hearts = Math.min(5, Math.round((ani.hearts + 0.5) * 10) / 10);
+      this.audio.playPlant();
+      this.spawnBurst(ani.x, 1.0, ani.z, 0xff8fa3, 8, 2.8);
+      this.popupAtWorld(`♥ ${ani.name} senang!`, ani.x, 1.45, ani.z, '#ffadc6');
+    } else {
+      this.cb.onToast(`${ani.name} sudah dielus hari ini (${ani.hearts} hati).`, 'info');
+    }
+    this.persistSave();
+    this.emitHud();
+  }
+
+  private feedAllAnimals(): void {
+    let fedCount = 0;
+    for (const a of this.state.animals) {
+      if (!a.fedToday) {
+        a.fedToday = true;
+        fedCount++;
+      }
+    }
+    this.world.feedHayMesh.visible = true;
+    this.audio.playPlant();
+    this.spawnBurst(POIS.feedTrough.x, 0.8, POIS.feedTrough.z, 0xf4cf58, 10, 2.8);
+    this.cb.onToast(
+      fedCount > 0 ? `Semua hewan (${fedCount}) sudah diberi makan!` : 'Palung pakan sudah penuh untuk hari ini!',
+      'success'
+    );
+    this.persistSave();
+    this.emitHud();
+  }
+
+  private hitMineNode(id: string): void {
+    const node = this.mineNodes.find((n) => n.id === id && !n.broken);
+    if (!node) return;
+    const cost = this.state.pickaxeUpgraded ? 2 : 4;
+    if (!this.spendStamina(cost)) return;
+
+    this.player.triggerSwing();
+    this.audio.playRock();
+    node.hp -= this.state.pickaxeUpgraded ? 2 : 1;
+    this.spawnBurst(node.x, 0.65, node.z, node.kind === 'gold' ? 0xffd147 : node.kind === 'crystal' ? 0x62f5e6 : 0xb6c0c9, 10, 3.6);
+
+    if (node.hp <= 0) {
+      node.broken = true;
+      const bonus = this.state.pickaxeUpgraded ? 2 : 1;
+      const dropItem: ItemId =
+        node.kind === 'crystal' ? 'crystal' : node.kind === 'gold' ? 'gold_ore' : node.kind === 'iron' ? 'iron_ore' : 'stone';
+      this.state.items[dropItem] += bonus;
+      this.popupAtWorld(`+${bonus} ${ITEMS[dropItem].name}`, node.x, 1.4, node.z, '#ffe47a');
+      this.syncMineNodes();
+      this.persistSave();
+    }
+    this.emitHud();
+  }
+
+  private interactReefNode(id: string): void {
+    const node = this.reefNodes.find((n) => n.id === id && !n.cleared);
+    if (!node) return;
+    if (!this.spendStamina(2)) return;
+
+    node.cleared = true;
+    this.player.triggerSwing();
+
+    if (node.kind === 'trash') {
+      this.state.reefTrashCleared = Math.min(this.state.reefTrashTotal, this.state.reefTrashCleared + 1);
+      this.audio.playWater();
+      this.spawnBurst(node.x, 0.4, node.z, 0x72efdd, 14, 3.6);
+      this.state.gold += 30;
+      this.state.totalEarnedAllTime += 30;
+      this.popupAtWorld('Karang Bersih! +30g', node.x, 1.4, node.z, '#7ef9ff');
+      this.updateCoralVisualHealth();
+    } else {
+      const itemId: ItemId = node.kind;
+      this.state.items[itemId] += 1;
+      this.audio.playHarvest();
+      this.spawnBurst(node.x, 0.4, node.z, 0xffe46b, 12, 3.2);
+      this.popupAtWorld(`+1 ${ITEMS[itemId].name}`, node.x, 1.4, node.z, '#fff3a1');
+    }
+    this.syncReefNodes();
+    this.persistSave();
+    this.emitHud();
+  }
+
+  private interactWithNpc(npcId: NpcId): void {
+    const npc = NPCS[npcId];
+    if (this.state.npcTalkedDay[npcId] !== this.state.day) {
+      this.state.npcTalkedDay[npcId] = this.state.day;
+      this.state.npcHearts[npcId] = Math.min(5, Math.round((this.state.npcHearts[npcId] + 0.2) * 10) / 10);
+    }
+    const line = npc.greetings[(this.state.day + Math.floor(Math.random() * 2)) % npc.greetings.length];
+    this.audio.playClick();
+    this.cb.onOpenNpcDialog(npcId, line);
+    this.persistSave();
+    this.emitHud();
+  }
+
+  sleepToNextDay(): void {
+    if (this.transitioning) return;
+    this.transitioning = true;
+    this.paused = true;
+    this.cancelFishing();
+
+    const veil = document.getElementById('fade-veil');
+    if (veil) veil.classList.add('active');
+    this.audio.playNewDay();
+
+    window.setTimeout(() => {
+      const completedDay = this.state.day;
+      const shipped: ShippedEntry[] = [];
+      let totalEarned = 0;
+
+      (Object.keys(this.state.shippedToday) as ItemId[]).forEach((id) => {
+        const qty = this.state.shippedToday[id];
+        if (qty > 0) {
+          shipped.push({ itemId: id, qty, unitPrice: ITEMS[id].sellPrice });
+          totalEarned += qty * ITEMS[id].sellPrice;
+        }
+      });
+
+      this.state.gold += totalEarned;
+      this.state.totalEarnedAllTime += totalEarned;
+      this.state.shippedToday = createEmptyItems();
+
+      // Advance day & weather
+      this.state.day += 1;
+      this.state.timeMinutes = 6 * 60 + 30;
+      this.state.stamina = this.state.maxStamina;
+      this.state.weather = Math.random() < 0.26 ? 'rainy' : 'sunny';
+
+      // Crops grow
+      let cropsGrown = 0;
+      for (const plot of this.state.plots) {
+        if (plot.cropId && plot.watered && !plot.ready) {
+          plot.growthDays += 1;
+          cropsGrown += 1;
+          if (plot.growthDays >= CROPS[plot.cropId].growDays) {
+            plot.ready = true;
+          }
+        }
+        plot.watered = plot.tilled && this.state.weather === 'rainy';
+      }
+
+      // Animals produce eggs/milk every morning if fed!
+      let animalsProduced = 0;
+      for (const a of this.state.animals) {
+        if (a.fedToday) {
+          a.produceReady = true;
+          animalsProduced++;
+        }
+        a.fedToday = false;
+        a.pettedToday = false;
+      }
+      this.world.feedHayMesh.visible = false;
+
+      // Respawn beach foraging & reset cave/reef treasures
+      this.state.forages = createInitialForages();
+      this.state.mineFloor = 1;
+      this.mineNodes = buildMineNodesForFloor(1);
+      // Reef keeps cleared trash permanently, but respawns pearl/starfish/kelp
+      this.reefNodes = this.reefNodes.map((n) => (n.kind === 'trash' ? n : { ...n, cleared: false }));
+
+      // Return player to island morning porch
+      this.zone = 'island';
+      this.applyZoneVisibility();
+      this.syncAllPlotMeshes();
+      this.syncForageMeshes();
+      this.syncMineNodes();
+      this.syncReefNodes();
+      this.syncFestivalVisuals();
+
+      this.player.root.position.set(0, 0, -4.2);
+      this.player.root.rotation.y = 0;
+      this.updateAtmosphere();
+      this.persistSave();
+      this.emitHud();
+
+      const fest = getFestivalForDay(this.state.day);
+      this.cb.onDaySummary({
+        completedDay,
+        nextDay: this.state.day,
+        seasonName: getSeasonName(this.state.day),
+        weather: this.state.weather,
+        shipped,
+        totalEarned,
+        cropsGrown,
+        animalsProduced,
+        festivalName: fest?.name,
+      });
+      if (veil) veil.classList.remove('active');
+      this.transitioning = false;
+    }, 520);
+  }
+
+  resetSave(): void {
+    try {
+      localStorage.removeItem(SAVE_KEY);
+    } catch {
+      // ignore
+    }
+    this.startGame(true);
+    this.cb.onToast('Pulau Karang dimulai ulang dari Hari 1.', 'info');
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.rafId);
+    window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('keydown', this.handleKeyDown);
+    window.removeEventListener('keyup', this.handleKeyUp);
+    this.renderer.dispose();
+  }
+
+  // ---- Farming Helpers ----
+  private refillWateringCan(): void {
+    this.player.triggerSwing();
+    this.state.waterLevel = this.state.waterMax;
+    this.audio.playWater();
+    this.spawnBurst(POIS.well.x, 1.0, POIS.well.z, 0x6ce5ff, 12, 3.6);
+    this.popupAtWorld(`Air Penuh (${this.state.waterMax}/${this.state.waterMax})`, POIS.well.x, 1.9, POIS.well.z, '#5ee7ff');
+    this.persistSave();
+    this.emitHud();
+  }
+
+  private collectForage(id: string): void {
+    const f = this.state.forages.find((x) => x.id === id && !x.collected);
+    if (!f) return;
+    f.collected = true;
+    this.state.items[f.itemId] += 1;
+    this.audio.playHarvest();
+    this.spawnBurst(f.x, 0.35, f.z, 0xffe46b, 10, 3.2);
+    this.popupAtWorld(`+1 ${ITEMS[f.itemId].name}`, f.x, 1.2, f.z, '#fff3a1');
+    this.syncForageMeshes();
+    this.persistSave();
+    this.emitHud();
+  }
+
+  private spendStamina(amount: number): boolean {
+    if (this.state.stamina < amount) {
+      this.audio.playError();
+      this.cb.onToast('Stamina habis! Tidur di rumah untuk memulihkan tenaga.', 'warn');
+      return false;
+    }
+    this.state.stamina = Math.max(0, this.state.stamina - amount);
+    return true;
+  }
+
+  private interactWithPlot(plot: PlotState): void {
+    const worldPos = gridToWorld(plot.gx, plot.gz);
+
+    if (plot.cropId && plot.ready) {
+      const def = CROPS[plot.cropId];
+      this.state.items[plot.cropId] += 1;
+      this.state.totalHarvested += 1;
+      this.player.triggerSwing();
+      this.audio.playHarvest();
+      this.spawnBurst(worldPos.x, 0.55, worldPos.z, 0xffe066, 14, 4.2);
+      this.popupAtWorld(`+1 ${def.name}`, worldPos.x, 1.35, worldPos.z, '#ffe46b');
+
+      if (def.regrowDays) {
+        plot.ready = false;
+        plot.growthDays = Math.max(0, def.growDays - def.regrowDays);
+      } else {
+        plot.cropId = null;
+        plot.ready = false;
+        plot.growthDays = 0;
+      }
+      this.syncPlotMesh(plot);
+      this.persistSave();
+      this.emitHud();
+      return;
+    }
+
+    if (plot.obstacle !== 'none') {
+      if (plot.obstacle === 'stone' && (this.state.selectedTool === 'hammer' || this.state.selectedTool === 'hand')) {
+        if (!this.spendStamina(3)) return;
+        plot.obstacle = 'none';
+        this.state.items.stone += 1;
+        this.player.triggerSwing();
+        this.audio.playRock();
+        this.spawnBurst(worldPos.x, 0.35, worldPos.z, 0xb6c0c9, 10, 3.8);
+        this.popupAtWorld('+1 Batu', worldPos.x, 1.1, worldPos.z, '#dce4ec');
+      } else if (plot.obstacle === 'twig' && (this.state.selectedTool === 'axe' || this.state.selectedTool === 'hand')) {
+        if (!this.spendStamina(3)) return;
+        plot.obstacle = 'none';
+        this.state.items.wood += 1;
+        this.player.triggerSwing();
+        this.audio.playChop();
+        this.spawnBurst(worldPos.x, 0.35, worldPos.z, 0xb37a4c, 10, 3.8);
+        this.popupAtWorld('+1 Kayu', worldPos.x, 1.1, worldPos.z, '#f0c38e');
+      } else if (plot.obstacle === 'weed') {
+        if (!this.spendStamina(1)) return;
+        plot.obstacle = 'none';
+        this.player.triggerSwing();
+        this.audio.playTill();
+        this.spawnBurst(worldPos.x, 0.35, worldPos.z, 0x5cc464, 9, 3.2);
+        this.popupAtWorld('Bersih!', worldPos.x, 1.0, worldPos.z, '#9ce67e');
+      } else {
+        this.cb.onToast(
+          plot.obstacle === 'stone' ? 'Gunakan Palu (4) untuk memecah batu.' : 'Gunakan Kapak (5) untuk memotong kayu.',
+          'info'
+        );
+        this.audio.playError();
+        return;
+      }
+      this.syncPlotMesh(plot);
+      this.persistSave();
+      this.emitHud();
+      return;
+    }
+
+    const tool = this.state.selectedTool;
+    if (tool === 'hoe') {
+      if (!plot.tilled) {
+        if (!this.spendStamina(3)) return;
+        const targets: PlotState[] = [plot];
+        if (this.state.hoeUpgraded) {
+          const left = this.plotMap.get(`${plot.gx - 1},${plot.gz}`);
+          const right = this.plotMap.get(`${plot.gx + 1},${plot.gz}`);
+          if (left && !left.tilled && left.obstacle === 'none') targets.push(left);
+          if (right && !right.tilled && right.obstacle === 'none') targets.push(right);
+        }
+        this.player.triggerSwing();
+        this.audio.playTill();
+        for (const tp of targets) {
+          tp.tilled = true;
+          tp.watered = this.state.weather === 'rainy';
+          const wp = gridToWorld(tp.gx, tp.gz);
+          this.spawnBurst(wp.x, 0.2, wp.z, 0xb07549, 10, 3.5);
+          this.syncPlotMesh(tp);
+        }
+        this.popupAtWorld(targets.length > 1 ? `Cangkul ${targets.length} petak!` : 'Gembur!', worldPos.x, 1.0, worldPos.z, '#f0c692');
+        this.persistSave();
+        this.emitHud();
+      } else {
+        this.cb.onToast('Sudah dicangkul — pilih Bibit (3) untuk menanam!', 'info');
+      }
+      return;
+    }
+
+    if (tool === 'seed') {
+      if (!plot.tilled) {
+        this.cb.onToast('Cangkul dulu tanah ini pakai Cangkul (1).', 'info');
+        this.audio.playError();
+        return;
+      }
+      if (plot.cropId) {
+        this.cb.onToast('Petak ini sudah ada tanaman.', 'info');
+        return;
+      }
+      const seedId = this.state.selectedSeed;
+      if (this.state.seeds[seedId] <= 0) {
+        this.cb.onToast(`Bibit ${CROPS[seedId].name} habis! Beli di Toko Sari.`, 'warn');
+        this.audio.playError();
+        return;
+      }
+      this.state.seeds[seedId] -= 1;
+      plot.cropId = seedId;
+      plot.growthDays = 0;
+      plot.ready = false;
+      this.player.triggerSwing();
+      this.audio.playPlant();
+      this.spawnBurst(worldPos.x, 0.3, worldPos.z, 0x8be26d, 8, 2.8);
+      this.popupAtWorld(`Tanam ${CROPS[seedId].name.split(' ')[0]}`, worldPos.x, 1.1, worldPos.z, '#b7ff9e');
+      this.syncPlotMesh(plot);
+      this.persistSave();
+      this.emitHud();
+      return;
+    }
+
+    if (tool === 'water') {
+      if (!plot.tilled) {
+        this.cb.onToast('Cangkul tanahnya dulu sebelum disiram.', 'info');
+        return;
+      }
+      if (this.state.waterLevel <= 0) {
+        this.audio.playError();
+        this.cb.onToast('Air habis! Isi ulang di Sumur batu sebelah kiri.', 'warn');
+        return;
+      }
+      if (!this.spendStamina(2)) return;
+
+      const targets: PlotState[] = [plot];
+      if (this.state.waterUpgraded) {
+        const left = this.plotMap.get(`${plot.gx - 1},${plot.gz}`);
+        const right = this.plotMap.get(`${plot.gx + 1},${plot.gz}`);
+        if (left && left.tilled) targets.push(left);
+        if (right && right.tilled) targets.push(right);
+      }
+
+      this.state.waterLevel = Math.max(0, this.state.waterLevel - 1);
+      this.player.triggerSwing();
+      this.audio.playWater();
+      for (const tp of targets) {
+        tp.watered = true;
+        const p = gridToWorld(tp.gx, tp.gz);
+        this.spawnBurst(p.x, 0.35, p.z, 0x5ce1ff, 10, 3.2);
+        this.syncPlotMesh(tp);
+      }
+      this.popupAtWorld(targets.length > 1 ? `Siram ${targets.length} petak!` : 'Tersiram!', worldPos.x, 1.1, worldPos.z, '#7ae8ff');
+      this.persistSave();
+      this.emitHud();
+      return;
+    }
+
+    if (tool === 'hand' && !plot.tilled) {
+      this.selectTool('hoe');
+      this.interactWithPlot(plot);
+    } else if (tool === 'hand' && plot.tilled && !plot.cropId && this.state.seeds[this.state.selectedSeed] > 0) {
+      this.selectTool('seed');
+      this.interactWithPlot(plot);
+    } else if (tool === 'hand' && plot.tilled && !plot.watered && this.state.waterLevel > 0) {
+      this.selectTool('water');
+      this.interactWithPlot(plot);
+    }
+  }
+
+  private startFishing(): void {
+    if (this.fishingPhase !== 'idle') return;
+    if (!this.spendStamina(4)) return;
+    this.player.root.rotation.y = 0;
+    this.player.triggerSwing();
+    this.audio.playSplash();
+    this.fishingPhase = 'waiting';
+    this.fishingTimer = 2.0 + Math.random() * 2.2;
+    this.bobberMesh.position.set(this.player.root.position.x, -0.78, 17.6);
+    this.bobberMesh.visible = true;
+    this.spawnBurst(this.bobberMesh.position.x, -0.65, this.bobberMesh.position.z, 0xd8f8ff, 12, 3.6);
+    this.emitHud();
+  }
+
+  private completeFishingCatch(): void {
+    const roll = Math.random();
+    const caught: ItemId = roll < 0.22 ? 'fish_gold' : roll < 0.65 ? 'fish_reef' : 'shrimp';
+    this.state.items[caught] += 1;
+    this.state.fishCaught += 1;
+    this.fishingPhase = 'idle';
+    this.bobberMesh.visible = false;
+    this.player.triggerSwing();
+    this.audio.playHarvest();
+    this.spawnBurst(this.player.root.position.x, 1.0, 15.6, 0x7ce8ff, 14, 4.2);
+    this.popupAtWorld(`Dapat ${ITEMS[caught].name}!`, this.player.root.position.x, 1.9, this.player.root.position.z, '#7ef9ff');
+    this.cb.onToast(`Berhasil memancing ${ITEMS[caught].name}!`, 'success');
+    this.persistSave();
+    this.emitHud();
+  }
+
+  private cancelFishing(): void {
+    this.fishingPhase = 'idle';
+    this.bobberMesh.visible = false;
+    this.emitHud();
+  }
+
+  // ---- Finders ----
+  private findNearestForage(maxDist: number) {
+    let best: { id: string; dist: number } | null = null;
+    for (const f of this.state.forages) {
+      if (f.collected) continue;
+      const dist = Math.hypot(this.player.root.position.x - f.x, this.player.root.position.z - f.z);
+      if (dist <= maxDist && (!best || dist < best.dist)) best = { id: f.id, dist };
+    }
+    return best;
+  }
+
+  private findNearestAnimal(maxDist: number) {
+    let best: { id: string; dist: number } | null = null;
+    for (const rig of this.animalRigs.values()) {
+      const dist = Math.hypot(this.player.root.position.x - rig.root.position.x, this.player.root.position.z - rig.root.position.z);
+      if (dist <= maxDist && (!best || dist < best.dist)) best = { id: rig.id, dist };
+    }
+    return best;
+  }
+
+  private findNearestMineNode(maxDist: number) {
+    let best: { id: string; dist: number } | null = null;
+    for (const n of this.mineNodes) {
+      if (n.broken) continue;
+      const dist = Math.hypot(this.player.root.position.x - n.x, this.player.root.position.z - n.z);
+      if (dist <= maxDist && (!best || dist < best.dist)) best = { id: n.id, dist };
+    }
+    return best;
+  }
+
+  private findNearestReefNode(maxDist: number) {
+    let best: { id: string; dist: number } | null = null;
+    for (const n of this.reefNodes) {
+      if (n.cleared) continue;
+      const dist = Math.hypot(this.player.root.position.x - n.x, this.player.root.position.z - n.z);
+      if (dist <= maxDist && (!best || dist < best.dist)) best = { id: n.id, dist };
+    }
+    return best;
+  }
+
+  private getTargetedPlot(): PlotState | null {
+    const fwdX = Math.sin(this.player.root.rotation.y);
+    const fwdZ = Math.cos(this.player.root.rotation.y);
+    const ahead = worldToGrid(this.player.root.position.x + fwdX * 1.1, this.player.root.position.z + fwdZ * 1.1);
+    if (ahead) return this.plotMap.get(`${ahead.gx},${ahead.gz}`) ?? null;
+    const under = worldToGrid(this.player.root.position.x, this.player.root.position.z);
+    return under ? this.plotMap.get(`${under.gx},${under.gz}`) ?? null : null;
+  }
+
+  private getContextPrompt(): ContextPrompt {
+    const pos = this.player.root.position;
+    if (this.zone === 'mine') {
+      if (pos.distanceTo(MINE_POIS.exitLadder) < 2.4) return { kind: 'mine_exit', label: 'Kembali ke Pulau', shortLabel: 'Keluar' };
+      if (pos.distanceTo(MINE_POIS.downLadder) < 2.4)
+        return { kind: 'mine_down', label: `Turun ke Lantai ${Math.min(5, this.state.mineFloor + 1)}`, shortLabel: 'Turun' };
+      const node = this.findNearestMineNode(2.4);
+      if (node) {
+        const mn = this.mineNodes.find((x) => x.id === node.id)!;
+        const name = mn.kind === 'gold' ? 'Bijih Emas' : mn.kind === 'iron' ? 'Bijih Besi' : mn.kind === 'crystal' ? 'Kristal Laut' : 'Batu';
+        return { kind: 'mine_hit', label: `Pecahkan ${name}`, shortLabel: 'Gali' };
+      }
+      return { kind: 'tool', label: '', shortLabel: 'Gali' };
+    }
+
+    if (this.zone === 'reef') {
+      if (pos.distanceTo(REEF_POIS.surfaceBuoy) < 2.6) return { kind: 'reef_exit', label: 'Naik ke Dermaga', shortLabel: 'Naik' };
+      const rn = this.findNearestReefNode(2.4);
+      if (rn) {
+        const node = this.reefNodes.find((x) => x.id === rn.id)!;
+        return {
+          kind: 'reef_action',
+          label: node.kind === 'trash' ? 'Bersihkan Sampah Laut (+30g)' : `Ambil ${ITEMS[node.kind].name}`,
+          shortLabel: node.kind === 'trash' ? 'Bersih' : 'Ambil',
+        };
+      }
+      return { kind: 'tool', label: '', shortLabel: 'Selam' };
+    }
+
+    if (this.fishingPhase === 'bite') return { kind: 'fish', label: 'Tarik Sekarang!', shortLabel: 'Tarik!' };
+    if (this.fishingPhase === 'waiting') return { kind: 'fish', label: 'Menunggu ikan menyambar...', shortLabel: 'Tunggu' };
+
+    const forage = this.findNearestForage(2.2);
+    if (forage) {
+      const f = this.state.forages.find((x) => x.id === forage.id)!;
+      return { kind: 'forage', label: `Pungut ${ITEMS[f.itemId].name}`, shortLabel: 'Pungut' };
+    }
+
+    const nearAni = this.findNearestAnimal(2.2);
+    if (nearAni) {
+      const a = this.state.animals.find((x) => x.id === nearAni.id)!;
+      return {
+        kind: 'animal',
+        label: a.produceReady
+          ? `Ambil ${ITEMS[ANIMAL_DEFS[a.kind].produce].name} (${a.name})`
+          : `Elus ${a.name} (${a.hearts} hati)`,
+        shortLabel: a.produceReady ? 'Ambil' : 'Elus',
+      };
+    }
+
+    if (pos.distanceTo(POIS.feedTrough) < 2.2) return { kind: 'feed_trough', label: 'Isi Pakan Ternak', shortLabel: 'Pakan' };
+    if (pos.distanceTo(POIS.mineEntrance) < 3.0) return { kind: 'mine_enter', label: 'Masuk Gua Tambang Karang', shortLabel: 'Tambang' };
+    if (pos.distanceTo(POIS.diveBuoy) < 2.9) return { kind: 'reef_enter', label: 'Menyelam ke Terumbu Karang', shortLabel: 'Selam' };
+    if (pos.distanceTo(POIS.sariNpc) < 2.4 || pos.distanceTo(POIS.shopStall) < 2.7)
+      return { kind: 'shop', label: 'Bicara dengan Sari · Toko', shortLabel: 'Toko' };
+    if (pos.distanceTo(POIS.budiNpc) < 2.4) return { kind: 'npc', label: 'Bicara dengan Budi (Peternak)', shortLabel: 'Budi' };
+    if (pos.distanceTo(POIS.mayaNpc) < 2.4) return { kind: 'npc', label: 'Bicara dengan Maya (Penyelam)', shortLabel: 'Maya' };
+    if (pos.distanceTo(POIS.shippingBin) < 2.3) return { kind: 'ship', label: 'Masukkan hasil ke Kotak Kirim', shortLabel: 'Kirim' };
+    if (pos.distanceTo(POIS.well) < 2.4) return { kind: 'refill', label: `Isi Ulang Penyiram (${this.state.waterLevel}/${this.state.waterMax})`, shortLabel: 'Isi Air' };
+    if (pos.distanceTo(POIS.houseDoor) < 2.6) return { kind: 'sleep', label: 'Tidur & Ganti Hari', shortLabel: 'Tidur' };
+    if (pos.distanceTo(POIS.dockEnd) < 2.9) return { kind: 'fish', label: 'Lempar Pancing ke Laut', shortLabel: 'Mancing' };
+
+    const plot = this.getTargetedPlot();
+    if (plot) {
+      if (plot.cropId && plot.ready) return { kind: 'harvest', label: `Panen ${CROPS[plot.cropId].name}`, shortLabel: 'Panen' };
+      if (plot.obstacle === 'stone') return { kind: 'clear_stone', label: 'Pecahkan Batu Karang', shortLabel: 'Pecah' };
+      if (plot.obstacle === 'twig') return { kind: 'clear_twig', label: 'Potong Kayu Kelapa', shortLabel: 'Potong' };
+      if (plot.obstacle === 'weed') return { kind: 'clear_weed', label: 'Bersihkan Rumput Liar', shortLabel: 'Bersih' };
+      if (this.state.selectedTool === 'hoe' && !plot.tilled) return { kind: 'till', label: 'Cangkul Tanah', shortLabel: 'Cangkul' };
+      if (this.state.selectedTool === 'seed' && plot.tilled && !plot.cropId)
+        return { kind: 'plant', label: `Tanam ${CROPS[this.state.selectedSeed].name}`, shortLabel: 'Tanam' };
+      if (this.state.selectedTool === 'water' && plot.tilled && !plot.watered) return { kind: 'water', label: 'Siram Petak', shortLabel: 'Siram' };
+    }
+    return { kind: 'tool', label: '', shortLabel: 'Aksi' };
+  }
+
+  // ---- Visual Syncs ----
+  private rebuildPlotMap(): void {
+    this.plotMap.clear();
+    for (const p of this.state.plots) this.plotMap.set(`${p.gx},${p.gz}`, p);
+  }
+
+  private syncAllPlotMeshes(): void {
+    for (const p of this.state.plots) this.syncPlotMesh(p);
+  }
+
+  private syncPlotMesh(plot: PlotState): void {
+    const ref = this.world.plotMeshes.get(`${plot.gx},${plot.gz}`);
+    if (!ref) return;
+    const mat = ref.tile.material as THREE.MeshStandardMaterial;
+    mat.map = plot.tilled ? (plot.watered ? this.textures.soilWet : this.textures.soilDry) : this.textures.soilPlotGrass;
+    mat.roughness = plot.watered ? 0.52 : 0.9;
+    mat.needsUpdate = true;
+
+    while (ref.propGroup.children.length > 0) ref.propGroup.remove(ref.propGroup.children[0]);
+    if (plot.obstacle !== 'none') {
+      const obs = buildObstacleMesh(plot.obstacle);
+      if (obs) ref.propGroup.add(obs);
+    } else if (plot.cropId) {
+      ref.propGroup.add(buildCropMesh(plot.cropId, plot.growthDays, plot.ready));
+    }
+  }
+
+  private syncForageMeshes(): void {
+    for (const m of this.world.forageMeshes.values()) this.world.islandGroup.remove(m);
+    this.world.forageMeshes.clear();
+    for (const f of this.state.forages) {
+      if (f.collected) continue;
+      const mesh = buildForageMesh(f.itemId);
+      mesh.position.set(f.x, -0.05, f.z);
+      mesh.traverse((child) => {
+        child.userData = { kind: 'forage', forageId: f.id };
+      });
+      this.world.islandGroup.add(mesh);
+      this.world.forageMeshes.set(f.id, mesh);
+    }
+  }
+
+  private syncAnimalMeshes(): void {
+    for (const r of this.animalRigs.values()) this.world.islandGroup.remove(r.root);
+    this.animalRigs.clear();
+    for (const a of this.state.animals) {
+      const rig = createAnimalRig(a.id, a.kind, a.x, a.z, this.textures.shadowBlob);
+      this.world.islandGroup.add(rig.root);
+      this.animalRigs.set(a.id, rig);
+    }
+  }
+
+  private syncMineNodes(): void {
+    for (const m of this.mineZone.nodeMeshes.values()) this.mineZone.group.remove(m);
+    this.mineZone.nodeMeshes.clear();
+    for (const n of this.mineNodes) {
+      if (n.broken) continue;
+      const mesh = buildMineNodeMesh(n);
+      this.mineZone.group.add(mesh);
+      this.mineZone.nodeMeshes.set(n.id, mesh);
+    }
+  }
+
+  private syncReefNodes(): void {
+    for (const m of this.reefZone.nodeMeshes.values()) this.reefZone.group.remove(m);
+    this.reefZone.nodeMeshes.clear();
+    for (const n of this.reefNodes) {
+      if (n.cleared) continue;
+      const mesh = buildReefNodeMesh(n);
+      this.reefZone.group.add(mesh);
+      this.reefZone.nodeMeshes.set(n.id, mesh);
+    }
+    this.updateCoralVisualHealth();
+  }
+
+  private updateCoralVisualHealth(): void {
+    const pct = this.state.reefTrashTotal > 0 ? this.state.reefTrashCleared / this.state.reefTrashTotal : 1;
+    this.reefZone.coralMats.forEach((m) => {
+      m.emissiveIntensity = 0.08 + pct * 0.45;
+    });
+  }
+
+  private syncHouseAndDecorations(): void {
+    this.world.houseLv2Group.visible = this.state.houseLevel >= 2;
+    this.world.houseLv3Group.visible = this.state.houseLevel >= 3;
+    syncDecorationGroup(this.world.decorationGroup, this.state.decorations);
+  }
+
+  private syncFestivalVisuals(): void {
+    this.world.festivalGroup.visible = getFestivalForDay(this.state.day) !== null;
+  }
+
+  private spawnBurst(x: number, y: number, z: number, colorHex: number, count = 10, speed = 3.5): void {
+    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(this.particleGeo, mat);
+      m.position.set(x + (Math.random() - 0.5) * 0.35, y, z + (Math.random() - 0.5) * 0.35);
+      m.scale.setScalar(0.5 + Math.random() * 0.85);
+      const angle = Math.random() * Math.PI * 2;
+      const spd = (0.35 + Math.random() * 0.65) * speed;
+      const vel = new THREE.Vector3(Math.cos(angle) * spd, 2.2 + Math.random() * 2.5, Math.sin(angle) * spd);
+      this.scene.add(m);
+      this.particles.push({ mesh: m, vel, life: 0, maxLife: 0.45 + Math.random() * 0.25, gravity: 10.5 });
+    }
+  }
+
+  private popupAtWorld(text: string, x: number, y: number, z: number, color = '#fff7cc'): void {
+    const vec = new THREE.Vector3(x, y, z).project(this.camera);
+    const sx = (vec.x * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-vec.y * 0.5 + 0.5) * window.innerHeight;
+    this.cb.onPopup(text, sx, sy, color);
+  }
+
+  private updateAtmosphere(): void {
+    if (this.zone === 'mine') {
+      this.world.skyUniforms.topColor.value.set(0x1b2436);
+      this.world.skyUniforms.bottomColor.value.set(0x32425e);
+      this.sunLight.color.set(0x9fc8f5);
+      this.sunLight.intensity = 0.92;
+      this.hemiLight.intensity = 0.95;
+      (this.scene.fog as THREE.FogExp2).color.set(0x253042);
+      return;
+    }
+
+    if (this.zone === 'reef') {
+      this.world.skyUniforms.topColor.value.set(0x0c638c);
+      this.world.skyUniforms.bottomColor.value.set(0x3ad1d9);
+      this.sunLight.color.set(0x9ef9ff);
+      this.sunLight.intensity = 1.25;
+      this.hemiLight.intensity = 1.1;
+      (this.scene.fog as THREE.FogExp2).color.set(0x219eb5);
+      return;
+    }
+
+    const h = this.state.timeMinutes / 60;
+    const rainy = this.state.weather === 'rainy';
+
+    const top = new THREE.Color(0x46b3e8);
+    const bottom = new THREE.Color(0xcff6ff);
+    const sunCol = new THREE.Color(0xfff5dc);
+    let sunInt = 1.55;
+    let hemiInt = 0.9;
+    const fogCol = new THREE.Color(0xc3eeff);
+    let lanternInt = 0.15;
+    let fireflyOpacity = 0;
+
+    if (h >= 16.5 && h < 19.5) {
+      const t = (h - 16.5) / 3.0;
+      top.lerp(new THREE.Color(0x5264a8), t);
+      bottom.lerp(new THREE.Color(0xffb380), t);
+      sunCol.lerp(new THREE.Color(0xffa968), t);
+      sunInt = THREE.MathUtils.lerp(1.5, 0.95, t);
+      hemiInt = THREE.MathUtils.lerp(0.88, 0.58, t);
+      fogCol.lerp(new THREE.Color(0xf7c19e), t);
+      lanternInt = THREE.MathUtils.lerp(0.25, 1.5, t);
+      fireflyOpacity = t * 0.65;
+    } else if (h >= 19.5 || h < 5.5) {
+      top.set(0x182b52);
+      bottom.set(0x354d7c);
+      sunCol.set(0x9fb8ff);
+      sunInt = 0.42;
+      hemiInt = 0.42;
+      fogCol.set(0x23375d);
+      lanternInt = 2.0;
+      fireflyOpacity = 0.92;
+    } else if (rainy) {
+      top.set(0x5d8299);
+      bottom.set(0xadc6d1);
+      sunCol.set(0xd7e8f0);
+      sunInt = 0.92;
+      hemiInt = 0.78;
+      fogCol.set(0xa9c3d0);
+      lanternInt = 0.9;
+    }
+
+    this.world.skyUniforms.topColor.value.copy(top);
+    this.world.skyUniforms.bottomColor.value.copy(bottom);
+    this.sunLight.color.copy(sunCol);
+    this.sunLight.intensity = sunInt;
+    this.hemiLight.intensity = hemiInt;
+    (this.scene.fog as THREE.FogExp2).color.copy(fogCol);
+
+    const sunAngle = ((h - 6) / 14) * Math.PI;
+    this.sunLight.position.set(Math.cos(sunAngle) * 18, Math.max(8, Math.sin(sunAngle) * 24), 12);
+
+    for (const light of this.world.lanternLights) light.intensity = lanternInt;
+    for (const bulb of this.world.lanternBulbs) bulb.emissiveIntensity = Math.min(1.6, lanternInt * 0.75 + 0.15);
+    (this.world.fireflies.material as THREE.PointsMaterial).opacity = fireflyOpacity;
+    this.rainPoints.visible = rainy;
+  }
+
+  private clampToBounds(pos: THREE.Vector3): void {
+    if (this.zone === 'mine') {
+      const r = Math.hypot(pos.x, pos.z);
+      if (r > 6.7) {
+        const s = 6.7 / r;
+        pos.x *= s;
+        pos.z *= s;
+      }
+      return;
+    }
+    if (this.zone === 'reef') {
+      const r = Math.hypot(pos.x, pos.z);
+      if (r > 6.8) {
+        const s = 6.8 / r;
+        pos.x *= s;
+        pos.z *= s;
+      }
+      return;
+    }
+
+    // Southern pier walk
+    if (pos.z > 9.4 && pos.z < 16.0 && Math.abs(pos.x) < 1.15) {
+      pos.z = Math.min(15.6, pos.z);
+      return;
+    }
+    // Dive buoy reach
+    if (pos.distanceTo(POIS.diveBuoy) < 2.2) return;
+
+    const rx = 14.5;
+    const rz = 12.6;
+    const norm = (pos.x * pos.x) / (rx * rx) + ((pos.z - 0.5) * (pos.z - 0.5)) / (rz * rz);
+    if (norm > 1) {
+      const s = 1 / Math.sqrt(norm);
+      pos.x *= s;
+      pos.z = 0.5 + (pos.z - 0.5) * s;
+    }
+    if (pos.z < -5.85 && Math.abs(pos.x) < 3.15) pos.z = -5.85;
+    const dw = Math.hypot(pos.x - POIS.well.x, pos.z - POIS.well.z);
+    if (dw < 1.45) {
+      const a = Math.atan2(pos.z - POIS.well.z, pos.x - POIS.well.x);
+      pos.x = POIS.well.x + Math.cos(a) * 1.45;
+      pos.z = POIS.well.z + Math.sin(a) * 1.45;
+    }
+    const ds = Math.hypot(pos.x - POIS.shopStall.x, pos.z - POIS.shopStall.z);
+    if (ds < 1.75) {
+      const a = Math.atan2(pos.z - POIS.shopStall.z, pos.x - POIS.shopStall.x);
+      pos.x = POIS.shopStall.x + Math.cos(a) * 1.75;
+      pos.z = POIS.shopStall.z + Math.sin(a) * 1.75;
+    }
+  }
+
+  private loop = (now: number): void => {
+    this.rafId = requestAnimationFrame(this.loop);
+    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+    this.lastTime = now;
+    this.elapsed += dt;
+
+    if (this.zone === 'island') {
+      this.textures.water.offset.x += dt * 0.035;
+      this.textures.water.offset.y += dt * 0.022;
+      this.world.foamRing.scale.setScalar(1 + Math.sin(this.elapsed * 1.4) * 0.018);
+      this.world.boat.position.y = -0.68 + Math.sin(this.elapsed * 1.6) * 0.09;
+      this.world.diveBuoy.position.y = -0.58 + Math.sin(this.elapsed * 2.1 + 1) * 0.08;
+      this.world.palms.forEach((palm, i) => {
+        palm.rotation.z = Math.sin(this.elapsed * 1.1 + i * 0.9) * 0.03;
+      });
+      this.world.clouds.forEach((cloud, i) => {
+        cloud.position.x += dt * (0.28 + i * 0.04);
+        if (cloud.position.x > 34) cloud.position.x = -34;
+      });
+      this.world.seagulls.forEach((g) => {
+        g.angle += dt * g.speed;
+        g.group.position.set(
+          Math.cos(g.angle) * g.radius,
+          g.height + Math.sin(this.elapsed * 2 + g.angle) * 0.4,
+          Math.sin(g.angle) * g.radius
+        );
+        g.group.rotation.y = -g.angle;
+        const flap = Math.sin(this.elapsed * 7 + g.angle) * 0.35;
+        g.group.children[0].rotation.z = flap;
+        g.group.children[1].rotation.z = -flap;
+      });
+      this.world.butterflies.forEach((b) => {
+        b.group.position.x = b.base.x + Math.sin(this.elapsed * 0.9 + b.phase) * 1.2;
+        b.group.position.z = b.base.z + Math.cos(this.elapsed * 0.7 + b.phase) * 0.9;
+        b.group.position.y = b.base.y + Math.sin(this.elapsed * 3.1 + b.phase) * 0.25;
+        const flap = Math.sin(this.elapsed * 18 + b.phase) * 0.75;
+        b.wings[0].rotation.y = flap;
+        b.wings[1].rotation.y = -flap;
+      });
+      this.world.smokePuffs.forEach((p) => {
+        p.t = (p.t + dt * 0.24) % 1;
+        p.mesh.position.y = 4.9 + p.t * 2.4;
+        p.mesh.position.x = -1.6 + Math.sin(p.t * 4 + this.elapsed) * 0.2;
+        p.mesh.scale.setScalar(0.55 + p.t * 1.15);
+        (p.mesh.material as THREE.MeshStandardMaterial).opacity = (1 - p.t) * 0.5;
+      });
+      this.world.festivalLanterns.forEach((l, i) => {
+        l.position.y = -0.68 + Math.sin(this.elapsed * 1.5 + i) * 0.1;
+      });
+      this.world.sari.update(this.elapsed);
+      this.world.budi.update(this.elapsed);
+      this.world.maya.update(this.elapsed);
+      this.state.animals.forEach((a) => {
+        const rig = this.animalRigs.get(a.id);
+        if (rig) rig.update(this.elapsed, a.produceReady);
+      });
+      this.world.plotMeshes.forEach((pm) => {
+        const sp = pm.propGroup.getObjectByName('ready-sparkle');
+        if (sp) {
+          sp.rotation.y = this.elapsed * 2.5;
+          sp.position.y = (sp.position.y > 1.1 ? 1.28 : 0.95) + Math.sin(this.elapsed * 4.5) * 0.08;
+        }
+      });
+      if (this.rainPoints.visible) {
+        const attr = this.rainPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+        for (let i = 0; i < attr.count; i++) {
+          let y = attr.getY(i) - dt * 16;
+          if (y < -0.5) y = 17;
+          attr.setY(i, y);
+        }
+        attr.needsUpdate = true;
+      }
+    } else if (this.zone === 'mine') {
+      this.mineZone.torches.forEach((t, i) => {
+        t.intensity = 1.9 + Math.sin(this.elapsed * 8 + i * 2) * 0.35;
+      });
+      this.mineZone.crystals.forEach((c, i) => {
+        c.rotation.y = Math.sin(this.elapsed * 0.8 + i) * 0.05;
+      });
+    } else if (this.zone === 'reef') {
+      this.reefZone.kelpBlades.forEach((k, i) => {
+        k.rotation.z = Math.sin(this.elapsed * 1.8 + i) * 0.14;
+      });
+      this.reefZone.fishSchools.forEach((f) => {
+        f.angle += dt * f.speed;
+        f.group.position.set(
+          Math.cos(f.angle) * f.radius,
+          f.y + Math.sin(this.elapsed * 2 + f.angle) * 0.25,
+          Math.sin(f.angle) * f.radius
+        );
+        f.group.rotation.y = -f.angle;
+      });
+      const attr = this.reefZone.bubbles.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < attr.count; i++) {
+        let y = attr.getY(i) + dt * 1.3;
+        if (y > 8) y = 0.2;
+        attr.setY(i, y);
+      }
+      attr.needsUpdate = true;
+    }
+
+    // Burst particles
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        this.scene.remove(p.mesh);
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.vel.y -= p.gravity * dt;
+      p.mesh.position.addScaledVector(p.vel, dt);
+      p.mesh.scale.multiplyScalar(0.95);
+    }
+
+    if (!this.started) {
+      const orbitAngle = this.elapsed * 0.13;
+      this.camera.position.set(Math.sin(orbitAngle) * 21, 12.2, Math.cos(orbitAngle) * 21);
+      this.camera.lookAt(0, 0.5, 0.8);
+      this.player.update(dt, false, this.elapsed);
+    } else {
+      if (!this.paused) {
+        this.updatePlayerMovement(dt);
+        this.updateClock(dt);
+        if (this.zone === 'island') this.updateFishing(dt);
+      } else {
+        this.player.update(dt, false, this.elapsed);
+      }
+
+      this.cameraYaw = THREE.MathUtils.lerp(this.cameraYaw, this.targetCameraYaw, Math.min(1, dt * 5));
+      const target = this.player.root.position;
+      const dist = this.zone === 'island' ? this.cameraDistance : 13.0;
+      const offsetX = Math.sin(this.cameraYaw) * dist;
+      const offsetZ = Math.cos(this.cameraYaw) * dist * 0.85;
+      const desiredCam = new THREE.Vector3(target.x + offsetX * 0.55, dist * 0.78, target.z + offsetZ);
+      this.camera.position.lerp(desiredCam, Math.min(1, dt * 6));
+      this.camera.lookAt(target.x * 0.72, 0.4, target.z * 0.78 + 0.5);
+
+      if (this.zone === 'island') {
+        const tPlot = this.getTargetedPlot();
+        if (tPlot && !this.paused && this.fishingPhase === 'idle') {
+          const w = gridToWorld(tPlot.gx, tPlot.gz);
+          this.reticle.position.set(w.x, 0.14, w.z);
+          this.reticle.visible = true;
+          this.reticle.scale.setScalar(1 + Math.sin(this.elapsed * 6) * 0.05);
+          (this.reticle.material as THREE.MeshBasicMaterial).color.setHex(
+            tPlot.ready ? 0x6dff8c : this.hoveredTarget?.gx === tPlot.gx ? 0xffffff : 0xffe566
+          );
+        } else {
+          this.reticle.visible = false;
+        }
+      }
+
+      this.hudSyncTimer += dt;
+      if (this.hudSyncTimer > 0.15) {
+        this.hudSyncTimer = 0;
+        this.emitHud();
+      }
+    }
+
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  private updatePlayerMovement(dt: number): void {
+    if (this.fishingPhase !== 'idle') {
+      this.player.update(dt, false, this.elapsed);
+      return;
+    }
+
+    let ix = this.joyVec.x;
+    let iy = this.joyVec.y;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) iy -= 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) iy += 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) ix -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) ix += 1;
+
+    let moving = false;
+    const speed = this.zone === 'reef' ? 4.6 : 5.6;
+
+    if (Math.abs(ix) > 0.05 || Math.abs(iy) > 0.05) {
+      this.moveTarget = null;
+      this.pendingInteract = null;
+      const len = Math.hypot(ix, iy);
+      const nx = ix / Math.max(1, len);
+      const ny = iy / Math.max(1, len);
+      const cos = Math.cos(this.cameraYaw * 0.55);
+      const sin = Math.sin(this.cameraYaw * 0.55);
+      const wx = nx * cos + ny * sin;
+      const wz = -nx * sin + ny * cos;
+
+      this.player.root.position.x += wx * speed * dt;
+      this.player.root.position.z += wz * speed * dt;
+      this.player.root.rotation.y = this.lerpAngle(this.player.root.rotation.y, Math.atan2(wx, wz), dt * 14);
+      moving = true;
+    } else if (this.moveTarget) {
+      const dx = this.moveTarget.x - this.player.root.position.x;
+      const dz = this.moveTarget.z - this.player.root.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.35) {
+        const step = Math.min(dist, speed * dt);
+        this.player.root.position.x += (dx / dist) * step;
+        this.player.root.position.z += (dz / dist) * step;
+        this.player.root.rotation.y = this.lerpAngle(this.player.root.rotation.y, Math.atan2(dx, dz), dt * 14);
+        moving = true;
+      } else {
+        this.moveTarget = null;
+        if (this.pendingInteract) {
+          const fn = this.pendingInteract;
+          this.pendingInteract = null;
+          fn();
+        }
+      }
+    }
+
+    this.clampToBounds(this.player.root.position);
+    this.player.update(dt, moving, this.elapsed);
+  }
+
+  private updateClock(dt: number): void {
+    this.timeAccum += dt;
+    if (this.timeAccum >= 7.5) {
+      this.timeAccum = 0;
+      this.state.timeMinutes += 10;
+      if (this.state.timeMinutes >= 23 * 60 + 50) this.state.timeMinutes = 23 * 60 + 50;
+      if (this.zone === 'island') this.updateAtmosphere();
+    }
+  }
+
+  private updateFishing(dt: number): void {
+    if (this.fishingPhase === 'waiting') {
+      this.bobberMesh.position.y = -0.78 + Math.sin(this.elapsed * 4) * 0.04;
+      this.fishingTimer -= dt;
+      if (this.fishingTimer <= 0) {
+        this.fishingPhase = 'bite';
+        this.fishingWindow = 2.6;
+        this.audio.playBite();
+        this.spawnBurst(this.bobberMesh.position.x, -0.6, this.bobberMesh.position.z, 0xffffff, 10, 3.0);
+        this.emitHud();
+      }
+    } else if (this.fishingPhase === 'bite') {
+      this.bobberMesh.position.y = -0.92 + Math.sin(this.elapsed * 26) * 0.09;
+      this.fishingWindow -= dt;
+      if (this.fishingWindow <= 0) {
+        this.fishingPhase = 'idle';
+        this.bobberMesh.visible = false;
+        this.audio.playError();
+        this.cb.onToast('Yah, ikannya lepas! Coba lempar pancing lagi.', 'info');
+        this.emitHud();
+      }
+    }
+  }
+
+  private lerpAngle(a: number, b: number, t: number): number {
+    let diff = b - a;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    return a + diff * Math.min(1, t);
+  }
+
+  private emitHud(): void {
+    let shippedCount = 0;
+    let shippedValue = 0;
+    (Object.keys(this.state.shippedToday) as ItemId[]).forEach((id) => {
+      const q = this.state.shippedToday[id];
+      shippedCount += q;
+      shippedValue += q * ITEMS[id].sellPrice;
+    });
+    const currentFestival = getFestivalForDay(this.state.day);
+    const nextFest = getNextFestival(this.state.day);
+    const reefHealthPct =
+      this.state.reefTrashTotal > 0 ? Math.round((this.state.reefTrashCleared / this.state.reefTrashTotal) * 100) : 100;
+
+    this.cb.onHudUpdate({
+      started: this.started,
+      zone: this.zone,
+      mineFloor: this.state.mineFloor,
+      reefHealthPct,
+      day: this.state.day,
+      seasonDay: getSeasonDay(this.state.day),
+      seasonName: getSeasonName(this.state.day),
+      timeText: formatTime(this.state.timeMinutes),
+      weather: this.state.weather,
+      gold: this.state.gold,
+      stamina: this.state.stamina,
+      maxStamina: this.state.maxStamina,
+      waterLevel: this.state.waterLevel,
+      waterMax: this.state.waterMax,
+      waterUpgraded: this.state.waterUpgraded,
+      hoeUpgraded: this.state.hoeUpgraded,
+      pickaxeUpgraded: this.state.pickaxeUpgraded,
+      houseLevel: this.state.houseLevel,
+      selectedTool: this.state.selectedTool,
+      selectedSeed: this.state.selectedSeed,
+      seeds: { ...this.state.seeds },
+      items: { ...this.state.items },
+      animals: this.state.animals.map((a) => ({ ...a })),
+      decorations: [...this.state.decorations],
+      npcHearts: { ...this.state.npcHearts },
+      npcGiftedDay: { ...this.state.npcGiftedDay },
+      currentFestival,
+      festivalClaimed: currentFestival ? this.state.festivalClaimedDays.includes(this.state.day) : false,
+      nextFestivalDay: nextFest.targetDay,
+      nextFestivalName: nextFest.festival.name,
+      shippedTodayCount: shippedCount,
+      shippedTodayValue: shippedValue,
+      context: this.getContextPrompt(),
+      audioEnabled: this.audio.isEnabled(),
+      fishingPhase: this.fishingPhase,
+      fishingProgress: this.fishingPhase === 'bite' ? Math.max(0, this.fishingWindow / 2.6) : 0,
+      totalHarvested: this.state.totalHarvested,
+      fishCaught: this.state.fishCaught,
+      totalEarnedAllTime: this.state.totalEarnedAllTime,
+    });
+  }
+
+  private loadSave(): SaveData | null {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<SaveData>;
+      if (!parsed || !Array.isArray(parsed.plots)) return null;
+      const base = createInitialSave();
+      return {
+        ...base,
+        ...parsed,
+        seeds: { ...base.seeds, ...parsed.seeds },
+        items: { ...createEmptyItems(), ...parsed.items },
+        shippedToday: { ...createEmptyItems(), ...parsed.shippedToday },
+        animals: Array.isArray(parsed.animals) && parsed.animals.length > 0 ? parsed.animals : createInitialAnimals(),
+        decorations: Array.isArray(parsed.decorations) ? parsed.decorations : [],
+        npcHearts: { ...base.npcHearts, ...parsed.npcHearts },
+        npcTalkedDay: { ...base.npcTalkedDay, ...parsed.npcTalkedDay },
+        npcGiftedDay: { ...base.npcGiftedDay, ...parsed.npcGiftedDay },
+        festivalClaimedDays: Array.isArray(parsed.festivalClaimedDays) ? parsed.festivalClaimedDays : [],
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private persistSave(): void {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(this.state));
+    } catch {
+      // ignore
+    }
+  }
+
+  private bindEvents(): void {
+    window.addEventListener('resize', this.handleResize);
+    window.addEventListener('keydown', this.handleKeyDown);
+    window.addEventListener('keyup', this.handleKeyUp);
+
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (!this.started || this.paused) return;
+      this.audio.unlock();
+      if (e.button === 2) return;
+
+      if (this.fishingPhase === 'bite') {
+        this.completeFishingCatch();
+        return;
+      }
+
+      const rect = this.canvas.getBoundingClientRect();
+      this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+
+      const targetRoot =
+        this.zone === 'mine' ? this.mineZone.group : this.zone === 'reef' ? this.reefZone.group : this.world.islandGroup;
+      const hits = this.raycaster.intersectObjects(targetRoot.children, true);
+      const interactive = hits.find((h) => h.object.userData && h.object.userData.kind);
+
+      if (interactive) {
+        const data = interactive.object.userData as {
+          kind: string;
+          gx?: number;
+          gz?: number;
+          forageId?: string;
+          animalId?: string;
+          npcId?: NpcId;
+          nodeId?: string;
+        };
+
+        if (this.zone === 'mine') {
+          if (data.kind === 'mine_exit') {
+            this.moveTarget = MINE_POIS.exitLadder.clone();
+            this.pendingInteract = () => this.enterZone('island');
+            return;
+          }
+          if (data.kind === 'mine_down') {
+            this.moveTarget = MINE_POIS.downLadder.clone();
+            this.pendingInteract = () => this.descendMineFloor();
+            return;
+          }
+          if (data.kind === 'mine_node' && data.nodeId) {
+            const n = this.mineNodes.find((x) => x.id === data.nodeId && !x.broken);
+            if (n) {
+              this.moveTarget = new THREE.Vector3(n.x, 0, n.z + 1.0);
+              this.pendingInteract = () => this.hitMineNode(n.id);
+            }
+            return;
+          }
+        }
+
+        if (this.zone === 'reef') {
+          if (data.kind === 'reef_exit') {
+            this.moveTarget = REEF_POIS.surfaceBuoy.clone();
+            this.pendingInteract = () => this.enterZone('island');
+            return;
+          }
+          if (data.kind === 'reef_node' && data.nodeId) {
+            const n = this.reefNodes.find((x) => x.id === data.nodeId && !x.cleared);
+            if (n) {
+              this.moveTarget = new THREE.Vector3(n.x, 0, n.z + 0.8);
+              this.pendingInteract = () => this.interactReefNode(n.id);
+            }
+            return;
+          }
+        }
+
+        if (this.zone === 'island') {
+          if (data.kind === 'plot' && data.gx !== undefined && data.gz !== undefined) {
+            const wp = gridToWorld(data.gx, data.gz);
+            const plot = this.plotMap.get(`${data.gx},${data.gz}`);
+            if (!plot) return;
+            const dist = Math.hypot(this.player.root.position.x - wp.x, this.player.root.position.z - wp.z);
+            if (dist < 2.2) {
+              this.player.root.rotation.y = Math.atan2(wp.x - this.player.root.position.x, wp.z - this.player.root.position.z);
+              this.interactWithPlot(plot);
+            } else {
+              this.moveTarget = new THREE.Vector3(wp.x, 0, wp.z);
+              this.pendingInteract = () => {
+                this.player.root.rotation.y = Math.atan2(wp.x - this.player.root.position.x, wp.z - this.player.root.position.z);
+                this.interactWithPlot(plot);
+              };
+            }
+            return;
+          }
+          if (data.kind === 'animal' && data.animalId) {
+            const rig = this.animalRigs.get(data.animalId);
+            if (rig) {
+              this.moveTarget = new THREE.Vector3(rig.root.position.x, 0, rig.root.position.z + 0.8);
+              this.pendingInteract = () => this.interactWithAnimal(data.animalId!);
+            }
+            return;
+          }
+          if (data.kind === 'feed_trough') {
+            this.moveTarget = new THREE.Vector3(POIS.feedTrough.x + 1.0, 0, POIS.feedTrough.z + 0.6);
+            this.pendingInteract = () => this.feedAllAnimals();
+            return;
+          }
+          if (data.kind === 'mine_enter') {
+            this.moveTarget = new THREE.Vector3(POIS.mineEntrance.x + 0.6, 0, POIS.mineEntrance.z + 2.0);
+            this.pendingInteract = () => this.enterZone('mine');
+            return;
+          }
+          if (data.kind === 'reef_enter') {
+            this.moveTarget = new THREE.Vector3(POIS.diveBuoy.x - 0.8, 0, POIS.diveBuoy.z - 1.2);
+            this.pendingInteract = () => this.enterZone('reef');
+            return;
+          }
+          if (data.kind === 'npc' && data.npcId) {
+            const p = data.npcId === 'budi' ? POIS.budiNpc : POIS.mayaNpc;
+            this.moveTarget = new THREE.Vector3(p.x + (data.npcId === 'budi' ? 1.2 : -1.2), 0, p.z + 0.6);
+            this.pendingInteract = () => this.interactWithNpc(data.npcId!);
+            return;
+          }
+          if (data.kind === 'forage' && data.forageId) {
+            const f = this.state.forages.find((x) => x.id === data.forageId && !x.collected);
+            if (f) {
+              this.moveTarget = new THREE.Vector3(f.x, 0, f.z);
+              this.pendingInteract = () => this.collectForage(f.id);
+            }
+            return;
+          }
+          if (data.kind === 'shop') {
+            this.moveTarget = new THREE.Vector3(POIS.sariNpc.x - 1.2, 0, POIS.sariNpc.z + 0.5);
+            this.pendingInteract = () => this.interactWithNpc('sari');
+            return;
+          }
+          if (data.kind === 'bin') {
+            this.moveTarget = new THREE.Vector3(POIS.shippingBin.x, 0, POIS.shippingBin.z + 1.4);
+            this.pendingInteract = () => this.shipAllInventory();
+            return;
+          }
+          if (data.kind === 'well') {
+            this.moveTarget = new THREE.Vector3(POIS.well.x + 1.5, 0, POIS.well.z + 0.8);
+            this.pendingInteract = () => this.refillWateringCan();
+            return;
+          }
+          if (data.kind === 'house') {
+            this.moveTarget = new THREE.Vector3(POIS.houseDoor.x, 0, POIS.houseDoor.z + 0.6);
+            this.pendingInteract = () => this.sleepToNextDay();
+            return;
+          }
+          if (data.kind === 'fish') {
+            this.moveTarget = new THREE.Vector3(0, 0, 14.8);
+            this.pendingInteract = () => {
+              this.selectTool('rod');
+              this.startFishing();
+            };
+            return;
+          }
+        }
+      }
+
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      const pt = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(plane, pt)) {
+        this.clampToBounds(pt);
+        this.moveTarget = pt;
+        this.pendingInteract = null;
+      }
+    });
+
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (!this.started || this.paused) return;
+      const rect = this.canvas.getBoundingClientRect();
+      this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+      const targetRoot =
+        this.zone === 'mine' ? this.mineZone.group : this.zone === 'reef' ? this.reefZone.group : this.world.islandGroup;
+      const hits = this.raycaster.intersectObjects(targetRoot.children, true);
+      const interactive = hits.find((h) => h.object.userData && h.object.userData.kind);
+      this.hoveredTarget = interactive ? (interactive.object.userData as { kind: string; gx?: number; gz?: number }) : null;
+      this.canvas.style.cursor = interactive ? 'pointer' : 'default';
+    });
+
+    this.canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (!this.started) return;
+        this.cameraDistance = THREE.MathUtils.clamp(this.cameraDistance + e.deltaY * 0.008, 10.5, 24);
+      },
+      { passive: true }
+    );
+  }
+
+  private handleResize = (): void => {
+    this.camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+  };
+
+  private handleKeyDown = (e: KeyboardEvent): void => {
+    if (e.repeat && (e.code === 'Space' || e.code === 'KeyE')) return;
+    this.keys.add(e.code);
+    if (!this.started) {
+      if (e.code === 'Enter' || e.code === 'Space') this.startGame(false);
+      return;
+    }
+    if (this.paused) return;
+
+    const toolKeys: Record<string, ToolId> = {
+      Digit1: 'hoe',
+      Digit2: 'water',
+      Digit3: 'seed',
+      Digit4: 'hammer',
+      Digit5: 'axe',
+      Digit6: 'hand',
+      Digit7: 'rod',
+    };
+    if (toolKeys[e.code]) this.selectTool(toolKeys[e.code]);
+    else if (e.code === 'Space' || e.code === 'KeyE') {
+      e.preventDefault();
+      this.triggerPrimaryAction();
+    } else if (e.code === 'KeyQ' || e.code === 'Tab') {
+      e.preventDefault();
+      this.cycleSeed();
+    } else if (e.code === 'KeyC') this.cycleCameraAngle();
+  };
+
+  private handleKeyUp = (e: KeyboardEvent): void => {
+    this.keys.delete(e.code);
+  };
+}
