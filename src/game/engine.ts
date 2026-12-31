@@ -47,10 +47,12 @@ import type {
   CropId,
   DailySummary,
   DecorationId,
+  FestivalKind,
   FishingPhase,
   HudSnapshot,
   ItemId,
   MineNodeState,
+  MinigameResult,
   NpcId,
   PlotState,
   ReefNodeState,
@@ -682,20 +684,167 @@ export class GameEngine {
       this.cb.onToast(`Acara ${fest.name} sudah kamu ikuti hari ini!`, 'info');
       return;
     }
-    if (fest.kind === 'market') {
-      // Market day direct seed/gold bonus + +20% all-day prices!
-      this.state.festivalClaimedDays.push(this.state.day);
-      this.state.gold += fest.rewardGold;
-      this.state.totalEarnedAllTime += fest.rewardGold;
-      this.state.seeds.strawberry += 2;
+    // All 4 festivals now feature interactive Harvest Moon-style minigames!
+    this.cb.onOpenFestival();
+  }
+
+  playMinigameSfx(kind: 'click' | 'coin' | 'harvest' | 'water' | 'splash' | 'bite' | 'error' | 'fanfare'): void {
+    this.audio.unlock();
+    if (kind === 'click') this.audio.playClick();
+    else if (kind === 'coin') this.audio.playCoin();
+    else if (kind === 'harvest') this.audio.playHarvest();
+    else if (kind === 'water') this.audio.playWater();
+    else if (kind === 'splash') this.audio.playSplash();
+    else if (kind === 'bite') this.audio.playBite();
+    else if (kind === 'error') this.audio.playError();
+    else this.audio.playNewDay();
+  }
+
+  finishFestivalMinigame(
+    kind: FestivalKind,
+    rawScore: number,
+    meta?: { submittedItem?: ItemId; wishId?: string; isPractice?: boolean }
+  ): MinigameResult {
+    const isPractice = Boolean(meta?.isPractice);
+    let itemBonus = 0;
+
+    if (kind === 'harvest' && meta?.submittedItem) {
+      if (!isPractice && this.state.items[meta.submittedItem] > 0) {
+        this.state.items[meta.submittedItem] -= 1;
+      }
+      if (meta.submittedItem === 'pineapple') itemBonus = 45;
+      else if (meta.submittedItem === 'strawberry' || meta.submittedItem === 'lettuce') itemBonus = 28;
+      else itemBonus = 15;
+    } else if (kind === 'fishing' && meta?.submittedItem) {
+      if (!isPractice && this.state.items[meta.submittedItem] > 0) {
+        this.state.items[meta.submittedItem] -= 1;
+      }
+      if (meta.submittedItem === 'fish_gold') itemBonus = 50;
+      else if (meta.submittedItem === 'fish_reef') itemBonus = 30;
+      else itemBonus = 18;
+    }
+
+    const totalScore = Math.max(0, Math.round(rawScore + itemBonus));
+    const jitter = (seed: number, span: number) => ((this.state.day * 31 + seed * 17) % (span + 1));
+
+    const rivalsBase: { npcId: NpcId; score: number }[] =
+      kind === 'market'
+        ? [
+            { npcId: 'sari', score: 148 + jitter(1, 17) },
+            { npcId: 'raka', score: 120 + jitter(2, 15) },
+            { npcId: 'budi', score: 90 + jitter(3, 15) },
+          ]
+        : kind === 'harvest'
+          ? [
+              { npcId: 'sari', score: 175 + jitter(1, 20) },
+              { npcId: 'budi', score: 140 + jitter(2, 18) },
+              { npcId: 'raka', score: 110 + jitter(3, 15) },
+            ]
+          : kind === 'fishing'
+            ? [
+                { npcId: 'maya', score: 168 + jitter(1, 18) },
+                { npcId: 'budi', score: 130 + jitter(2, 18) },
+                { npcId: 'raka', score: 95 + jitter(3, 17) },
+              ]
+            : [
+                { npcId: 'sari', score: 116 + jitter(1, 12) },
+                { npcId: 'budi', score: 96 + jitter(2, 10) },
+                { npcId: 'raka', score: 78 + jitter(3, 10) },
+              ];
+
+    const board: { name: string; score: number; color: string; isPlayer?: boolean }[] = [
+      ...rivalsBase.map((r) => ({
+        name: NPCS[r.npcId].name,
+        score: r.score,
+        color: NPCS[r.npcId].color,
+      })),
+      { name: 'Kamu', score: totalScore, color: '#2b9cb5', isPlayer: true },
+    ].sort((a, b) => b.score - a.score);
+
+    const place = board.findIndex((e) => e.isPlayer) + 1;
+    const rank = place === 1 ? 'Juara 1' : place === 2 ? 'Juara 2' : place === 3 ? 'Juara 3' : 'Peserta';
+
+    const prevBest = this.state.minigameBest[kind] ?? 0;
+    const isNewBest = totalScore > prevBest;
+    if (isNewBest) {
+      this.state.minigameBest[kind] = totalScore;
+    }
+
+    let rewardText = '';
+    if (isPractice) {
+      const hostNpc: NpcId = kind === 'fishing' ? 'maya' : kind === 'market' ? 'sari' : kind === 'harvest' ? 'budi' : 'raka';
+      if (this.state.practiceRewardDays[kind] !== this.state.day) {
+        this.state.practiceRewardDays[kind] = this.state.day;
+        this.state.gold += 15;
+        this.state.totalEarnedAllTime += 15;
+        this.state.npcHearts[hostNpc] = Math.min(5, Math.round((this.state.npcHearts[hostNpc] + 0.1) * 10) / 10);
+        rewardText = `Bonus latihan harian: +15g & +0.1♥ ${NPCS[hostNpc].name}!`;
+      } else {
+        rewardText = 'Mode latihan — skor terbaik tersimpan! Ikut saat hari festival untuk hadiah penuh.';
+      }
       this.audio.playNewDay();
       this.persistSave();
-      this.cb.onToast(`Pasar Tani dibuka! +${fest.rewardGold}g, +2 Bibit Stroberi & semua harga jual +20% hari ini!`, 'success');
       this.emitHud();
-      return;
+      return { kind, rank, score: totalScore, itemBonus, rivals: board, rewardText, isNewBest, isPractice: true };
     }
-    // Harvest contest, Fishing derby, and Lantern wish open interactive modal!
-    this.cb.onOpenFestival();
+
+    if (!this.state.festivalClaimedDays.includes(this.state.day)) {
+      this.state.festivalClaimedDays.push(this.state.day);
+    }
+
+    const boostHearts = (delta: number) => {
+      NPC_ORDER.forEach((id) => {
+        this.state.npcHearts[id] = Math.min(5, Math.round((this.state.npcHearts[id] + delta) * 10) / 10);
+      });
+    };
+
+    if (kind === 'market') {
+      const gold = place === 1 ? 320 : place === 2 ? 220 : place === 3 ? 160 : 120;
+      const seeds = place === 1 ? 3 : place === 2 ? 2 : place === 3 ? 1 : 0;
+      this.state.gold += gold;
+      this.state.totalEarnedAllTime += gold;
+      this.state.seeds.strawberry += seeds;
+      boostHearts(place === 1 ? 0.6 : 0.3);
+      rewardText = `${rank}! +${gold}g${seeds ? ` + ${seeds} Bibit Stroberi` : ''} & semua harga jual +20% hari ini!`;
+    } else if (kind === 'harvest') {
+      const gold = place === 1 ? 480 : place === 2 ? 310 : place === 3 ? 220 : 150;
+      this.state.gold += gold;
+      this.state.totalEarnedAllTime += gold;
+      if (place === 1) this.state.items.pearl += 1;
+      boostHearts(place === 1 ? 0.8 : place === 2 ? 0.6 : 0.4);
+      rewardText = `${rank}! +${gold}g${place === 1 ? ' + 1 Mutiara Pulau' : ''} & hati semua warga naik!`;
+    } else if (kind === 'fishing') {
+      const gold = place === 1 ? 450 : place === 2 ? 290 : place === 3 ? 210 : 150;
+      const ore = place === 1 ? 2 : place === 2 ? 1 : 0;
+      this.state.gold += gold;
+      this.state.totalEarnedAllTime += gold;
+      if (ore > 0) this.state.items.gold_ore += ore;
+      boostHearts(place === 1 ? 0.7 : place === 2 ? 0.5 : 0.4);
+      rewardText = `${rank}! +${gold}g${ore ? ` + ${ore} Bijih Emas` : ''} & hati semua warga naik!`;
+    } else {
+      const wish = LANTERN_WISHES.find((w) => w.id === meta?.wishId) ?? LANTERN_WISHES[0];
+      const mult = place === 1 ? 1.5 : place === 2 ? 1.25 : place === 3 ? 1.1 : 1.0;
+      if (wish.gold) {
+        const g = Math.round(wish.gold * mult);
+        this.state.gold += g;
+        this.state.totalEarnedAllTime += g;
+        rewardText = `${wish.outcomeText} (${rank}: +${g}g!)`;
+      } else if (wish.heartsAll) {
+        const h = Math.round((wish.heartsAll + (place === 1 ? 0.4 : place === 2 ? 0.2 : 0)) * 10) / 10;
+        boostHearts(h);
+        rewardText = `${wish.outcomeText} (${rank}: +${h.toFixed(1)}♥ semua warga!)`;
+      } else {
+        const extraPearl = place === 1 ? 1 : 0;
+        this.state.items.pearl += (wish.items?.pearl ?? 0) + extraPearl;
+        this.state.items.crystal += wish.items?.crystal ?? 0;
+        rewardText = `${wish.outcomeText} (${rank}: +${(wish.items?.pearl ?? 0) + extraPearl} Mutiara & +${wish.items?.crystal ?? 0} Kristal!)`;
+      }
+    }
+
+    this.audio.playNewDay();
+    this.persistSave();
+    this.emitHud();
+    return { kind, rank, score: totalScore, itemBonus, rivals: board, rewardText, isNewBest, isPractice: false };
   }
 
   submitHarvestContest(cropItemId?: ItemId): string {
@@ -2281,6 +2430,7 @@ export class GameEngine {
       todayBirthdayNpc,
       completedEvents: [...this.state.completedEvents],
       availableHeartEventNpcIds,
+      minigameBest: { ...this.state.minigameBest },
       shippedTodayCount: shippedCount,
       shippedTodayValue: shippedValue,
       context: this.getContextPrompt(),
@@ -2314,6 +2464,9 @@ export class GameEngine {
         festivalClaimedDays: Array.isArray(parsed.festivalClaimedDays) ? parsed.festivalClaimedDays : [],
         completedEvents: Array.isArray(parsed.completedEvents) ? parsed.completedEvents : [],
         reefRewardClaimed: Boolean(parsed.reefRewardClaimed),
+        minigameBest: parsed.minigameBest && typeof parsed.minigameBest === 'object' ? { ...parsed.minigameBest } : {},
+        practiceRewardDays:
+          parsed.practiceRewardDays && typeof parsed.practiceRewardDays === 'object' ? { ...parsed.practiceRewardDays } : {},
       };
     } catch {
       return null;

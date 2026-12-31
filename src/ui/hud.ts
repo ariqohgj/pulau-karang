@@ -24,8 +24,9 @@ import {
   type HeartEventDef,
 } from '../game/events';
 import type { GameEngine } from '../game/engine';
-import type { DailySummary, HudSnapshot, ItemId, NpcId } from '../game/types';
+import type { DailySummary, FestivalKind, HudSnapshot, ItemId, MinigameResult, NpcId } from '../game/types';
 import { ITEM_ICONS, TOOL_ICONS, UI_ICONS } from './icons';
+import { getMinigameIntro, mountFestivalMinigame } from './minigames';
 
 type ShopTab = 'buy' | 'sell' | 'upgrade' | 'animals' | 'decor';
 
@@ -33,6 +34,7 @@ export class HudController {
   private engine: GameEngine;
   private latest: HudSnapshot | null = null;
   private activeShopTab: ShopTab = 'buy';
+  private cleanupMinigame: (() => void) | null = null;
 
   private titleScreen = document.getElementById('title-screen')!;
   private hud = document.getElementById('hud')!;
@@ -693,9 +695,7 @@ export class HudController {
 
     document.getElementById('bag-open-cal')?.addEventListener('click', () => this.openCalendar());
     document.getElementById('bag-claim-fest')?.addEventListener('click', () => {
-      const kind = s.currentFestival?.kind;
       this.engine.claimFestival();
-      if (kind === 'market') this.openBag();
     });
     this.bagContent.querySelectorAll('[data-use-seed]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -851,23 +851,26 @@ export class HudController {
     }
 
     const festListHtml =
-      `<div class="section-label">Festival Musim ${s.seasonName}</div>` +
+      `<div class="section-label">Festival &amp; Minigame Musim ${s.seasonName}</div>` +
       CALENDAR_FESTIVALS.map((f) => {
         const isToday = f.seasonDay === s.seasonDay;
         const done = isToday && s.festivalClaimed;
+        const best = s.minigameBest[f.kind];
+        const unit = f.kind === 'fishing' ? 'cm' : 'pt';
+        const bestBadge = best ? ` <span class="activity-badge" style="margin:0 0 0 4px;">Rekor ${best}${unit}</span>` : '';
         return `<div class="shop-row${isToday ? ' fest-card' : ''}">
           <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
           <div class="shop-row-info">
-            <strong>Hari ${f.seasonDay} · ${f.name}</strong>
+            <strong>Hari ${f.seasonDay} · ${f.name}${bestBadge}</strong>
             <span>${f.description}</span>
           </div>
-          ${
-            isToday && !done
-              ? `<div class="shop-row-actions"><button type="button" class="btn-primary" id="cal-claim-fest">Ikut!</button></div>`
-              : done
-                ? `<button type="button" class="btn-ghost" disabled>Selesai</button>`
-                : ''
-          }
+          <div class="shop-row-actions">
+            ${
+              isToday && !done
+                ? `<button type="button" class="btn-primary" id="cal-claim-fest">Ikut!</button>`
+                : `<button type="button" class="btn-secondary" data-practice-fest="${f.kind}">Latihan</button>`
+            }
+          </div>
         </div>`;
       }).join('');
 
@@ -896,108 +899,174 @@ export class HudController {
       trendBanner + `<div class="cal-grid">${cells.join('')}</div>` + festListHtml + eventsHtml;
 
     document.getElementById('cal-claim-fest')?.addEventListener('click', () => {
-      const kind = s.currentFestival?.kind;
       this.engine.claimFestival();
-      if (kind === 'market') this.openCalendar();
+    });
+    this.calendarContent.querySelectorAll('[data-practice-fest]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const kind = (btn as HTMLButtonElement).dataset.practiceFest as FestivalKind;
+        this.openFestival(kind, true);
+      });
     });
   }
 
-  openFestival(): void {
+  openFestival(overrideKind?: FestivalKind, isPractice = false): void {
     if (!this.latest) return;
     const s = this.latest;
-    const fest = s.currentFestival;
-    if (!fest) return;
+    const festDef = overrideKind
+      ? CALENDAR_FESTIVALS.find((f) => f.kind === overrideKind)
+      : s.currentFestival;
+    if (!festDef) return;
+    const kind = festDef.kind;
+    const intro = getMinigameIntro(kind);
+
     this.closeAllInnerModals();
     this.modalBackdrop.classList.remove('hidden');
     this.festivalModal.classList.remove('hidden');
     this.engine.setPaused(true);
 
-    this.festTitle.textContent = fest.name;
-    this.festSubtitle.textContent = fest.description;
+    this.festTitle.textContent = isPractice ? `Latihan: ${festDef.name}` : festDef.name;
+    this.festSubtitle.textContent = intro.title;
 
-    const showResult = (msg: string) => {
+    let selectedItem: ItemId | undefined;
+    let selectedWishId: string = LANTERN_WISHES[0].id;
+
+    const showResult = (res: MinigameResult, summaryLine: string) => {
+      const unit = res.kind === 'fishing' ? ' cm' : ' pt';
+      const rowsHtml = res.rivals
+        .map(
+          (r, idx) => `<div class="mg-rival-row ${r.isPlayer ? 'is-player' : ''}">
+            <span class="mg-rank-num">#${idx + 1}</span>
+            <span class="mg-rival-dot" style="background:${r.color}"></span>
+            <strong class="mg-rival-name">${r.name}</strong>
+            <span class="mg-rival-score">${r.score}${unit}</span>
+          </div>`
+        )
+        .join('');
+      const bonusLine = res.itemBonus > 0 ? ` (termasuk bonus item +${res.itemBonus}${unit})` : '';
+
       this.festivalContent.innerHTML = `
         <div class="shop-row fest-card">
           <div class="shop-row-info">
-            <strong>Acara Selesai!</strong>
-            <span>${msg || 'Terima kasih sudah berpartisipasi hari ini!'}</span>
+            <strong>${res.rank}! ${res.isNewBest ? '· 🏆 Rekor Baru!' : ''}</strong>
+            <span>${summaryLine}${bonusLine}</span>
           </div>
         </div>
-        <button type="button" class="btn-primary btn-lg" id="fest-done-close">Tutup</button>
+        <div class="mg-podium">${rowsHtml}</div>
+        <div class="mg-reward-note">${res.rewardText}</div>
+        <div class="mg-end-actions">
+          ${res.isPractice ? `<button type="button" class="btn-secondary" id="fest-retry">Main Lagi</button>` : ''}
+          <button type="button" class="btn-primary btn-lg" id="fest-done-close">Tutup</button>
+        </div>
       `;
+      document.getElementById('fest-retry')?.addEventListener('click', () => this.openFestival(kind, true));
       document.getElementById('fest-done-close')!.addEventListener('click', () => this.closeModals());
     };
 
-    if (fest.kind === 'harvest') {
+    const startMinigame = () => {
+      if (this.cleanupMinigame) {
+        this.cleanupMinigame();
+        this.cleanupMinigame = null;
+      }
+      this.cleanupMinigame = mountFestivalMinigame({
+        container: this.festivalContent,
+        kind,
+        onSfx: (sfx) => this.engine.playMinigameSfx(sfx),
+        onFinish: (score, summaryLine) => {
+          this.cleanupMinigame = null;
+          const result = this.engine.finishFestivalMinigame(kind, score, {
+            submittedItem: selectedItem,
+            wishId: selectedWishId,
+            isPractice,
+          });
+          showResult(result, summaryLine);
+        },
+      });
+    };
+
+    const best = s.minigameBest[kind];
+    const bestHtml = best
+      ? `<div class="activity-badge" style="margin-bottom:0">Rekor Terbaik: ${best}${kind === 'fishing' ? ' cm' : ' pt'}</div>`
+      : '';
+
+    let prepHtml = '';
+    if (kind === 'harvest') {
       const crops = (Object.keys(s.items) as ItemId[]).filter(
         (id) => s.items[id] > 0 && ITEMS[id].category === 'crop'
       );
-      const cropBtns = crops
-        .map(
-          (id) => `<button type="button" class="event-choice-btn" data-fest-crop="${id}">
-            Serahkan 1× ${ITEMS[id].name} (punya ${s.items[id]})
-          </button>`
-        )
-        .join('');
-      this.festivalContent.innerHTML = `
-        <p style="margin:0;font-size:0.88rem;line-height:1.45;color:#543e2d;">
-          Pilih hasil panen terbaikmu untuk dinilai juri! <strong>Nanas Emas</strong> berpeluang besar jadi Juara 1.
-        </p>
-        ${cropBtns}
-        <button type="button" class="event-choice-btn" data-fest-crop="">
-          Ikut meramaikan sebagai peserta (tanpa menyerahkan item)
-        </button>
-      `;
-      this.festivalContent.querySelectorAll('[data-fest-crop]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const val = (btn as HTMLButtonElement).dataset.festCrop;
-          const res = this.engine.submitHarvestContest(val ? (val as ItemId) : undefined);
-          showResult(res);
-        });
-      });
-    } else if (fest.kind === 'fishing') {
+      if (crops.length > 0) {
+        prepHtml = `<div class="section-label">${isPractice ? 'Simulasi Bonus Panen (tidak terpakai)' : 'Pilih 1 Hasil Panen (Bonus Skor Juri)'}</div>
+          <div class="mg-prep-chips">
+            <button type="button" class="gift-chip mg-chip-sel active" data-prep-item="">Tanpa item (+0)</button>
+            ${crops
+              .map((id) => {
+                const b = id === 'pineapple' ? 45 : id === 'strawberry' || id === 'lettuce' ? 28 : 15;
+                return `<button type="button" class="gift-chip mg-chip-sel" data-prep-item="${id}">
+                  <span class="icon-slot icon-xs">${ITEM_ICONS[id]}</span>
+                  <span>${ITEMS[id].name.split(' ')[0]} (+${b})</span>
+                </button>`;
+              })
+              .join('')}
+          </div>`;
+      }
+    } else if (kind === 'fishing') {
       const catches = (Object.keys(s.items) as ItemId[]).filter(
         (id) => s.items[id] > 0 && (ITEMS[id].category === 'fish' || ITEMS[id].category === 'sea')
       );
-      const catchBtns = catches
-        .map(
-          (id) => `<button type="button" class="event-choice-btn" data-fest-fish="${id}">
-            Tunjukkan 1× ${ITEMS[id].name} (punya ${s.items[id]})
-          </button>`
-        )
-        .join('');
-      this.festivalContent.innerHTML = `
-        <p style="margin:0;font-size:0.88rem;line-height:1.45;color:#543e2d;">
-          Tunjukkan tangkapan laut terbaikmu kepada juri dermaga! <strong>Ikan Koi Laut</strong> menjadi incaran Juara 1.
-        </p>
-        ${catchBtns}
-        <button type="button" class="event-choice-btn" data-fest-fish="">
-          Ikut lomba sebagai peserta (tanpa menyerahkan item)
-        </button>
-      `;
-      this.festivalContent.querySelectorAll('[data-fest-fish]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const val = (btn as HTMLButtonElement).dataset.festFish;
-          const res = this.engine.submitFishingContest(val ? (val as ItemId) : undefined);
-          showResult(res);
-        });
-      });
-    } else if (fest.kind === 'lantern') {
-      this.festivalContent.innerHTML = `
-        <p style="margin:0;font-size:0.88rem;line-height:1.45;color:#543e2d;">
-          Lentera-lentera mulai mengapung di teluk Pulau Karang. Pilih harapan terbaikmu malam ini:
-        </p>
-        ${LANTERN_WISHES.map(
-          (w) => `<button type="button" class="event-choice-btn" data-wish="${w.id}">${w.label}</button>`
-        ).join('')}
-      `;
-      this.festivalContent.querySelectorAll('[data-wish]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const res = this.engine.makeLanternWish((btn as HTMLButtonElement).dataset.wish!);
-          showResult(res);
-        });
-      });
+      if (catches.length > 0) {
+        prepHtml = `<div class="section-label">${isPractice ? 'Simulasi Bonus Tangkapan (tidak terpakai)' : 'Bawa 1 Tangkapan Andalan (Bonus cm)'}</div>
+          <div class="mg-prep-chips">
+            <button type="button" class="gift-chip mg-chip-sel active" data-prep-item="">Tanpa item (+0)</button>
+            ${catches
+              .map((id) => {
+                const b = id === 'fish_gold' ? 50 : id === 'fish_reef' ? 30 : 18;
+                return `<button type="button" class="gift-chip mg-chip-sel" data-prep-item="${id}">
+                  <span class="icon-slot icon-xs">${ITEM_ICONS[id]}</span>
+                  <span>${ITEMS[id].name.split(' ')[0]} (+${b}cm)</span>
+                </button>`;
+              })
+              .join('')}
+          </div>`;
+      }
+    } else if (kind === 'lantern' && !isPractice) {
+      prepHtml = `<div class="section-label">Pilih Harapan Lenteramu (Diperkuat Skor Harmoni!)</div>
+        <div class="mg-prep-list">
+          ${LANTERN_WISHES.map(
+            (w, idx) => `<button type="button" class="event-choice-btn mg-wish-sel${idx === 0 ? ' active' : ''}" data-prep-wish="${w.id}">${w.label}</button>`
+          ).join('')}
+        </div>`;
     }
+
+    this.festivalContent.innerHTML = `
+      <div class="mg-intro-box">
+        ${bestHtml}
+        <p style="margin:0;font-size:0.88rem;line-height:1.48;color:#4e3927;">${intro.rule}</p>
+        ${isPractice ? `<p style="margin:0;font-size:0.78rem;color:#8a6d52;">Mode latihan — bonus harian <strong>+15g &amp; +0.1♥</strong> untuk percobaan pertama tiap hari.</p>` : ''}
+      </div>
+      ${prepHtml}
+      <button type="button" class="btn-primary btn-lg" id="mg-start-btn">${intro.btnLabel}</button>
+    `;
+
+    this.festivalContent.querySelectorAll('[data-prep-item]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.festivalContent.querySelectorAll('[data-prep-item]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const val = (btn as HTMLButtonElement).dataset.prepItem;
+        selectedItem = val ? (val as ItemId) : undefined;
+      });
+    });
+
+    this.festivalContent.querySelectorAll('[data-prep-wish]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.festivalContent.querySelectorAll('[data-prep-wish]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedWishId = (btn as HTMLButtonElement).dataset.prepWish!;
+      });
+    });
+
+    document.getElementById('mg-start-btn')!.addEventListener('click', () => {
+      this.engine.playMinigameSfx('click');
+      startMinigame();
+    });
   }
 
   openHeartEvent(ev: HeartEventDef): void {
@@ -1072,6 +1141,10 @@ export class HudController {
   }
 
   private closeAllInnerModals(): void {
+    if (this.cleanupMinigame) {
+      this.cleanupMinigame();
+      this.cleanupMinigame = null;
+    }
     this.shopModal.classList.add('hidden');
     this.bagModal.classList.add('hidden');
     this.cafeModal.classList.add('hidden');

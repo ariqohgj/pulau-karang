@@ -509,6 +509,8 @@ export function createInitialSave(): SaveData {
     festivalClaimedDays: [],
     completedEvents: [],
     reefRewardClaimed: false,
+    minigameBest: {},
+    practiceRewardDays: {},
     totalEarnedAllTime: 0,
     totalHarvested: 0,
     fishCaught: 0,

@@ -99,13 +99,15 @@ export interface HouseUpgradeDef {
   description: string;
 }
 
+export type FestivalKind = 'market' | 'harvest' | 'fishing' | 'lantern';
+
 export interface FestivalDef {
   seasonDay: number;
   name: string;
   description: string;
   rewardGold: number;
   rewardItem: ItemId;
-  kind: 'market' | 'harvest' | 'fishing' | 'lantern';
+  kind: FestivalKind;
 }
 
 export interface AnimalState {
@@ -208,6 +210,8 @@ export interface SaveData {
   festivalClaimedDays: number[];
   completedEvents: string[];
   reefRewardClaimed: boolean;
+  minigameBest: Partial<Record<FestivalKind, number>>;
+  practiceRewardDays: Partial<Record<FestivalKind, number>>;
   totalEarnedAllTime: number;
   totalHarvested: number;
   fishCaught: number;
@@ -289,6 +293,7 @@ export interface HudSnapshot {
   todayBirthdayNpc: NpcId | null;
   completedEvents: string[];
   availableHeartEventNpcIds: NpcId[];
+  minigameBest: Partial<Record<FestivalKind, number>>;
   shippedTodayCount: number;
   shippedTodayValue: number;
   context: ContextPrompt;
@@ -298,4 +303,15 @@ export interface HudSnapshot {
   totalHarvested: number;
   fishCaught: number;
   totalEarnedAllTime: number;
+}
+
+export interface MinigameResult {
+  kind: FestivalKind;
+  rank: string;
+  score: number;
+  itemBonus: number;
+  rivals: { name: string; score: number; color: string; isPlayer?: boolean }[];
+  rewardText: string;
+  isNewBest: boolean;
+  isPractice: boolean;
 }

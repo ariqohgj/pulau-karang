@@ -1226,5 +1226,346 @@ button:active {
   }
 }
 
+/* Festival Minigames (Harvest Moon Style) */
+.mg-intro-box {
+  background: #f7ebd3;
+  border: 1.5px solid rgba(145, 98, 52, 0.18);
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mg-prep-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mg-chip-sel.active {
+  background: #ffe08a;
+  box-shadow: inset 0 0 0 2px var(--coral);
+}
+.mg-prep-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mg-wish-sel.active {
+  background: #ffe9b3;
+  border-color: var(--coral);
+}
+
+.mg-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mg-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #f5e6ca;
+  border-radius: 14px;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.mg-combo {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(145, 98, 52, 0.12);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.mg-combo.hot {
+  background: linear-gradient(135deg, #ffd44f, #ff8f4f);
+  color: #3d2100;
+}
+.mg-timer-track {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(120, 82, 46, 0.18);
+  overflow: hidden;
+}
+.mg-timer-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #32acc6, #52cf6b, #ffd44f);
+  transition: width 0.07s linear;
+}
+
+/* Market Rush */
+.mg-order-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: #fffaf0;
+  border: 2px solid rgba(145, 98, 52, 0.22);
+  box-shadow: 0 6px 14px rgba(56, 39, 24, 0.08);
+}
+.mg-order-card.pulse-good {
+  border-color: #38c172;
+  background: #f2fff6;
+}
+.mg-order-card.pulse-bad {
+  border-color: #e55039;
+  background: #fff2f0;
+}
+.mg-cust-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  color: #fff;
+  font-size: 1.35rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.mg-order-bubble {
+  flex: 1;
+  min-width: 0;
+}
+.mg-order-bubble small {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--ink-muted);
+}
+.mg-order-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.96rem;
+}
+.mg-feedback {
+  font-size: 0.95rem;
+  font-weight: 800;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.mg-feedback.show {
+  opacity: 1;
+}
+.mg-feedback.good {
+  color: #1e7e46;
+}
+.mg-feedback.bad {
+  color: #c0392b;
+}
+.mg-stall-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.mg-stall-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 6px;
+  border-radius: 14px;
+  background: #f7ebd3;
+  border: 2px solid rgba(145, 98, 52, 0.2);
+  color: var(--ink);
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+.mg-stall-btn:hover {
+  background: #ffefd0;
+  border-color: var(--coral);
+  transform: translateY(-1px);
+}
+.mg-stall-btn:active {
+  transform: scale(0.95);
+}
+
+/* Harvest Rush */
+.mg-hint-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--ink-muted);
+}
+.mg-gold-txt {
+  color: #a66900;
+}
+.mg-bad-txt {
+  color: #b03a2e;
+}
+.mg-plot-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.mg-plot-btn {
+  position: relative;
+  aspect-ratio: 1.25 / 1;
+  min-height: 62px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #9d6f46, #7d5432);
+  border: 2px solid rgba(72, 44, 20, 0.35);
+  box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.18);
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+}
+.mg-plot-btn.is-ripe {
+  background: linear-gradient(180deg, #6cc464, #4b9445);
+  border-color: #d6ffd1;
+}
+.mg-plot-btn.is-gold {
+  background: linear-gradient(180deg, #ffe066, #d99a1e);
+  border-color: #fff6c9;
+  box-shadow: 0 0 12px rgba(255, 212, 79, 0.55);
+}
+.mg-plot-btn.is-stone {
+  background: linear-gradient(180deg, #8b959e, #5c6670);
+  border-color: #cfd6dc;
+}
+.mg-plot-sprite svg {
+  width: 34px;
+  height: 34px;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25));
+}
+.mg-plot-pop {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  opacity: 0;
+  pointer-events: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+.mg-plot-pop.show {
+  opacity: 1;
+}
+.mg-plot-pop.good {
+  color: #fff7c2;
+}
+.mg-plot-pop.bad {
+  color: #ffd0c7;
+}
+
+/* Fishing & Lantern Canvases */
+.mg-canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 16px;
+  border: 2px solid rgba(145, 98, 52, 0.25);
+  box-shadow: 0 6px 14px rgba(24, 34, 44, 0.14);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.mg-status-line {
+  text-align: center;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #1f4f42;
+}
+.mg-catch-log {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  min-height: 24px;
+}
+.mg-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #dff6f8;
+  color: #145e72;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+.mg-action-btn {
+  width: 100%;
+  touch-action: manipulation;
+}
+
+/* Podium Scoreboard */
+.mg-podium {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mg-rival-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #f5e6ca;
+  font-size: 0.88rem;
+}
+.mg-rival-row.is-player {
+  background: linear-gradient(135deg, #d8f5f9, #fff2c2);
+  border: 2px solid var(--teal);
+}
+.mg-rank-num {
+  width: 28px;
+  font-weight: 800;
+  color: var(--ink-muted);
+}
+.mg-rival-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.mg-rival-name {
+  flex: 1;
+}
+.mg-rival-score {
+  font-weight: 800;
+  color: #6b4b2f;
+}
+.mg-reward-note {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #edf9ef;
+  border: 1.5px solid rgba(40, 140, 80, 0.25);
+  color: #1e6036;
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-align: center;
+}
+.mg-end-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.mg-end-actions .btn-lg {
+  flex: 1;
+}
+
+@media (max-width: 480px) {
+  .mg-stall-grid {
+    gap: 6px;
+  }
+  .mg-stall-btn {
+    padding: 8px 4px;
+    font-size: 0.68rem;
+  }
+  .mg-plot-grid {
+    gap: 6px;
+  }
+  .mg-plot-btn {
+    min-height: 54px;
+  }
+}
+
 
 
