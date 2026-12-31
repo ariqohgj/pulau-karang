@@ -36,13 +36,24 @@ export interface WorldRefs {
   feedHayMesh: THREE.Mesh;
   skyDome: THREE.Mesh;
   skyUniforms: { topColor: { value: THREE.Color }; bottomColor: { value: THREE.Color } };
+  grassMat: THREE.MeshStandardMaterial;
+  beachMat: THREE.MeshStandardMaterial;
+  leafMats: THREE.MeshStandardMaterial[];
+  seasonParticles: THREE.Points;
+  seasonParticleMat: THREE.PointsMaterial;
 }
 
-function createPalmTree(scale = 1, lean = 0.25): THREE.Group {
+function createPalmTree(
+  scale = 1,
+  lean = 0.25,
+  sharedLeaf?: THREE.MeshStandardMaterial,
+  sharedLeafLight?: THREE.MeshStandardMaterial
+): THREE.Group {
   const g = new THREE.Group();
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0xa2744a, roughness: 0.9 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3ea64b, roughness: 0.72, side: THREE.DoubleSide });
-  const leafLightMat = new THREE.MeshStandardMaterial({ color: 0x56be54, roughness: 0.72, side: THREE.DoubleSide });
+  const leafMat = sharedLeaf ?? new THREE.MeshStandardMaterial({ color: 0x3ea64b, roughness: 0.72, side: THREE.DoubleSide });
+  const leafLightMat =
+    sharedLeafLight ?? new THREE.MeshStandardMaterial({ color: 0x56be54, roughness: 0.72, side: THREE.DoubleSide });
   const cocoMat = new THREE.MeshStandardMaterial({ color: 0x6f4a27, roughness: 0.85 });
 
   let currY = 0;
@@ -100,11 +111,11 @@ function createPalmTree(scale = 1, lean = 0.25): THREE.Group {
   return g;
 }
 
-function createFlowerCluster(color: number, x: number, z: number): THREE.Group {
+function createFlowerCluster(color: number, x: number, z: number, sharedBush?: THREE.MeshStandardMaterial): THREE.Group {
   const g = new THREE.Group();
   const petalMat = new THREE.MeshStandardMaterial({ color, roughness: 0.55 });
   const centerMat = new THREE.MeshStandardMaterial({ color: 0xffdf6b, roughness: 0.4 });
-  const bushMat = new THREE.MeshStandardMaterial({ color: 0x45a34e, roughness: 0.85 });
+  const bushMat = sharedBush ?? new THREE.MeshStandardMaterial({ color: 0x45a34e, roughness: 0.85 });
 
   const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 7), bushMat);
   tuft.scale.set(1.2, 0.55, 1.1);
@@ -482,6 +493,20 @@ export function buildIslandWorld(
   const clouds: THREE.Group[] = [];
   const lanternLights: THREE.PointLight[] = [];
   const lanternBulbs: THREE.MeshStandardMaterial[] = [];
+  const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x3ea64b, roughness: 0.72, side: THREE.DoubleSide });
+  const palmLeafLightMat = new THREE.MeshStandardMaterial({ color: 0x56be54, roughness: 0.72, side: THREE.DoubleSide });
+  const bushLeafMat = new THREE.MeshStandardMaterial({ color: 0x45a34e, roughness: 0.85 });
+  const leafMats: THREE.MeshStandardMaterial[] = [palmLeafMat, palmLeafLightMat, bushLeafMat];
+
+  const addShadowPad = (x: number, z: number, sx: number, sz: number) => {
+    const pad = new THREE.Mesh(
+      new THREE.PlaneGeometry(sx, sz),
+      new THREE.MeshBasicMaterial({ map: textures.shadowBlob, transparent: true, opacity: 0.34, depthWrite: false })
+    );
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set(x, 0.012, z);
+    islandGroup.add(pad);
+  };
 
   // 1. Stylized gradient sky dome (shared across scenes, updated per zone/time!)
   const skyUniforms = {
@@ -518,8 +543,8 @@ export function buildIslandWorld(
   const waterMat = new THREE.MeshStandardMaterial({
     map: textures.water,
     color: 0x2ec4d9,
-    roughness: 0.22,
-    metalness: 0.08,
+    roughness: 0.16,
+    metalness: 0.14,
     transparent: true,
     opacity: 0.94,
   });
@@ -532,7 +557,7 @@ export function buildIslandWorld(
   // White shoreline foam ring (expanded island)
   const foamRing = new THREE.Mesh(
     new THREE.RingGeometry(17.2, 19.0, 48),
-    new THREE.MeshBasicMaterial({ color: 0xe8fcff, transparent: true, opacity: 0.52, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: 0xe8fcff, transparent: true, opacity: 0.56, side: THREE.DoubleSide })
   );
   foamRing.rotation.x = -Math.PI / 2;
   foamRing.position.set(0, -0.86, 0.4);
@@ -640,6 +665,7 @@ export function buildIslandWorld(
   const house = new THREE.Group();
   house.position.set(0, 0, -8.1);
   islandGroup.add(house);
+  addShadowPad(0, -7.8, 7.2, 5.8);
 
   const wallMat = new THREE.MeshStandardMaterial({ color: 0xfff3de, roughness: 0.8 });
   const trimMat = new THREE.MeshStandardMaterial({ map: textures.wood, roughness: 0.82 });
@@ -800,6 +826,7 @@ export function buildIslandWorld(
   barn.position.set(-12.4, 0, -0.4);
   barn.rotation.y = Math.PI / 2 - 0.1;
   islandGroup.add(barn);
+  addShadowPad(-12.4, -0.4, 3.6, 4.8);
 
   const barnBody = new THREE.Mesh(
     new THREE.BoxGeometry(3.8, 2.3, 2.6),
@@ -853,6 +880,7 @@ export function buildIslandWorld(
   const well = new THREE.Group();
   well.position.copy(POIS.well);
   islandGroup.add(well);
+  addShadowPad(POIS.well.x, POIS.well.z, 2.8, 2.8);
   const wellRing = new THREE.Mesh(
     new THREE.CylinderGeometry(0.95, 1.05, 0.85, 12),
     new THREE.MeshStandardMaterial({ color: 0xadb5bd, roughness: 0.88 })
@@ -886,6 +914,7 @@ export function buildIslandWorld(
   const bin = new THREE.Group();
   bin.position.copy(POIS.shippingBin);
   islandGroup.add(bin);
+  addShadowPad(POIS.shippingBin.x, POIS.shippingBin.z, 2.2, 1.9);
   const binBody = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.88, 1.05), trimMat);
   binBody.position.y = 0.44;
   binBody.castShadow = true;
@@ -1056,11 +1085,25 @@ export function buildIslandWorld(
     [7.2, -9.8, 1.12, 0.28, -0.8],
     [13.6, -2.6, 0.95, 0.3, -1.9],
   ].forEach(([x, z, sc, lean, rotY]) => {
-    const palm = createPalmTree(sc, lean);
+    const palm = createPalmTree(sc, lean, palmLeafMat, palmLeafLightMat);
     palm.position.set(x, -0.1, z);
     palm.rotation.y = rotY;
     islandGroup.add(palm);
+    addShadowPad(x, z, 1.9, 1.9);
     palms.push(palm);
+  });
+
+  // Outer coastal beach boulders for scenic depth (outside walkable ellipse)
+  const coastalRockMat = new THREE.MeshStandardMaterial({ color: 0x8f9aa4, roughness: 0.92 });
+  [
+    [-17.0, 4.5, 1.05], [-15.8, -9.5, 1.2], [16.8, -8.0, 1.1], [15.4, 9.6, 0.95], [7.8, 12.2, 0.85],
+  ].forEach(([rx, rz, sc]) => {
+    const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95 * sc, 0), coastalRockMat);
+    boulder.scale.set(1.25, 0.72, 1.05);
+    boulder.position.set(rx, -0.35, rz);
+    boulder.castShadow = true;
+    boulder.receiveShadow = true;
+    islandGroup.add(boulder);
   });
 
   // Tropical flowers
@@ -1069,7 +1112,7 @@ export function buildIslandWorld(
     [-4.2, -6.2], [4.0, -6.4], [-7.4, -0.8], [-8.2, 6.4],
     [8.2, 3.6], [4.5, 8.2], [-4.6, 8.0], [3.6, -4.4],
   ].forEach(([fx, fz], i) => {
-    islandGroup.add(createFlowerCluster(flowerColors[i % flowerColors.length], fx, fz));
+    islandGroup.add(createFlowerCluster(flowerColors[i % flowerColors.length], fx, fz, bushLeafMat));
   });
 
   // Clouds
@@ -1123,21 +1166,41 @@ export function buildIslandWorld(
     butterflies.push({ group: g, base, phase: i * 1.7, wings: [l, r] });
   }
 
-  // Fireflies
-  const ffCount = 28;
+  // Fireflies (mounted on scene so evening/night glow appears in both Farm & Town!)
+  const ffCount = 34;
   const ffPos = new Float32Array(ffCount * 3);
   for (let i = 0; i < ffCount; i++) {
-    ffPos[i * 3] = (Math.random() - 0.5) * 22;
-    ffPos[i * 3 + 1] = 0.8 + Math.random() * 2.6;
-    ffPos[i * 3 + 2] = -6 + Math.random() * 16;
+    ffPos[i * 3] = (Math.random() - 0.5) * 24;
+    ffPos[i * 3 + 1] = 0.8 + Math.random() * 2.8;
+    ffPos[i * 3 + 2] = -7 + Math.random() * 16;
   }
   const ffGeo = new THREE.BufferGeometry();
   ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
   const fireflies = new THREE.Points(
     ffGeo,
-    new THREE.PointsMaterial({ color: 0xffe97f, size: 0.22, transparent: true, opacity: 0, depthWrite: false })
+    new THREE.PointsMaterial({ color: 0xffe97f, size: 0.24, transparent: true, opacity: 0, depthWrite: false })
   );
-  islandGroup.add(fireflies);
+  scene.add(fireflies);
+
+  // Seasonal Ambient Particles (Semi petals / Panas sparkles / Gugur leaves / Hujan mist)
+  const spCount = 64;
+  const spPos = new Float32Array(spCount * 3);
+  for (let i = 0; i < spCount; i++) {
+    spPos[i * 3] = (Math.random() - 0.5) * 28;
+    spPos[i * 3 + 1] = Math.random() * 11;
+    spPos[i * 3 + 2] = (Math.random() - 0.5) * 22;
+  }
+  const spGeo = new THREE.BufferGeometry();
+  spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
+  const seasonParticleMat = new THREE.PointsMaterial({
+    color: 0xffb3c6,
+    size: 0.22,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
+  const seasonParticles = new THREE.Points(spGeo, seasonParticleMat);
+  scene.add(seasonParticles);
 
   return {
     islandGroup,
@@ -1162,5 +1225,10 @@ export function buildIslandWorld(
     feedHayMesh,
     skyDome,
     skyUniforms,
+    grassMat,
+    beachMat,
+    leafMats,
+    seasonParticles,
+    seasonParticleMat,
   };
 }

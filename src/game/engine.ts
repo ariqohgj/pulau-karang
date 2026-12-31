@@ -41,6 +41,17 @@ import { createFarmerCharacter, type CharacterRig } from './character';
 import { createTextures, type TextureBundle } from './textures';
 import { TOWN_POIS, buildTownZone, type TownZoneRefs } from './town';
 import { FRIEND_LINES, getNpcScheduleTarget } from './npcBehavior';
+import {
+  ISLAND_BOX_COLLIDERS,
+  ISLAND_CIRCLE_COLLIDERS,
+  PLAYER_RADIUS,
+  TOWN_BOX_COLLIDERS,
+  TOWN_CIRCLE_COLLIDERS,
+  getDecorationColliders,
+  getHouseUpgradeColliders,
+  resolveAllColliders,
+  type CircleCollider,
+} from './collision';
 import type {
   AnimalKind,
   ContextPrompt,
@@ -245,7 +256,7 @@ export class GameEngine {
       new THREE.PointsMaterial({ color: 0xc2ebff, size: 0.18, transparent: true, opacity: 0.72 })
     );
     this.rainPoints.visible = false;
-    this.world.islandGroup.add(this.rainPoints);
+    this.scene.add(this.rainPoints);
 
     this.bobberMesh = new THREE.Mesh(
       new THREE.SphereGeometry(0.14, 10, 10),
@@ -1925,8 +1936,13 @@ export class GameEngine {
       this.world.skyUniforms.bottomColor.value.set(0x32425e);
       this.sunLight.color.set(0x9fc8f5);
       this.sunLight.intensity = 0.92;
+      this.hemiLight.color.set(0x8bb2db);
+      this.hemiLight.groundColor.set(0x3c4352);
       this.hemiLight.intensity = 0.95;
       (this.scene.fog as THREE.FogExp2).color.set(0x253042);
+      this.rainPoints.visible = false;
+      this.world.seasonParticles.visible = false;
+      (this.world.fireflies.material as THREE.PointsMaterial).opacity = 0;
       return;
     }
 
@@ -1935,21 +1951,86 @@ export class GameEngine {
       this.world.skyUniforms.bottomColor.value.set(0x3ad1d9);
       this.sunLight.color.set(0x9ef9ff);
       this.sunLight.intensity = 1.25;
+      this.hemiLight.color.set(0x7beeff);
+      this.hemiLight.groundColor.set(0x1e6c78);
       this.hemiLight.intensity = 1.1;
       (this.scene.fog as THREE.FogExp2).color.set(0x219eb5);
+      this.rainPoints.visible = false;
+      this.world.seasonParticles.visible = false;
+      (this.world.fireflies.material as THREE.PointsMaterial).opacity = 0;
       return;
     }
 
     const h = this.state.timeMinutes / 60;
+    const season = getSeasonName(this.state.day);
     const rainy = this.state.weather === 'rainy';
 
-    const top = new THREE.Color(0x46b3e8);
-    const bottom = new THREE.Color(0xcff6ff);
-    const sunCol = new THREE.Color(0xfff5dc);
-    let sunInt = 1.55;
-    let hemiInt = 0.9;
-    const fogCol = new THREE.Color(0xc3eeff);
-    let lanternInt = 0.15;
+    // Per-season Coral Island-style daytime color palettes!
+    let topHex = 0x46b3e8;
+    let botHex = 0xcff6ff;
+    let sunHex = 0xfff5dc;
+    let fogHex = 0xc3eeff;
+    let hemiSkyHex = 0xc2f0ff;
+    let hemiGroundHex = 0x7aa95d;
+    let grassHex = 0xffffff;
+    let sandHex = 0xffffff;
+    let leafHex = 0x3fa84e; // Semi fresh emerald green (leafMats have no texture map!)
+    let waterHex = 0x2ec4d9;
+    let particleHex = 0xffb7ca; // Semi sakura petals
+    let particleOpacity = 0.78;
+    let particleSize = 0.23;
+
+    if (season === 'Panas') {
+      topHex = 0x2ea8f0;
+      botHex = 0xdffbff;
+      sunHex = 0xfff0c2;
+      fogHex = 0xbef0ff;
+      hemiSkyHex = 0xd0f7ff;
+      hemiGroundHex = 0x8cc061;
+      grassHex = 0xf4ffcf;
+      sandHex = 0xfff4d6;
+      leafHex = 0x329c45; // Panas rich tropical green
+      waterHex = 0x1fcce0;
+      particleHex = 0xffe985; // golden sunlit sparkles/pollen
+      particleOpacity = 0.62;
+      particleSize = 0.19;
+    } else if (season === 'Gugur') {
+      topHex = 0x5c8fc9;
+      botHex = 0xffe0b5;
+      sunHex = 0xffd7a1;
+      fogHex = 0xf5d4b0;
+      hemiSkyHex = 0xffe4bd;
+      hemiGroundHex = 0xa88a50;
+      grassHex = 0xf2d99b;
+      sandHex = 0xfce6bf;
+      leafHex = 0xc97b36; // Gugur warm autumn amber foliage
+      waterHex = 0x3aa3b5;
+      particleHex = 0xff944d; // falling amber autumn leaves
+      particleOpacity = 0.85;
+      particleSize = 0.26;
+    } else if (season === 'Hujan') {
+      topHex = 0x4f748f;
+      botHex = 0xaec9d4;
+      sunHex = 0xdbeaf5;
+      fogHex = 0xa0bbc7;
+      hemiSkyHex = 0xa8c8d9;
+      hemiGroundHex = 0x5c8a6b;
+      grassHex = 0xcfe8d5;
+      sandHex = 0xe3e8e6;
+      leafHex = 0x3b7a5a; // Hujan cool misty forest-teal
+      waterHex = 0x2b95ab;
+      particleHex = 0xc4ecff; // soft misty droplets
+      particleOpacity = 0.55;
+      particleSize = 0.18;
+    }
+
+    const top = new THREE.Color(topHex);
+    const bottom = new THREE.Color(botHex);
+    const sunCol = new THREE.Color(sunHex);
+    let sunInt = season === 'Panas' ? 1.72 : season === 'Hujan' ? 1.15 : 1.56;
+    let hemiInt = season === 'Hujan' ? 0.82 : 0.92;
+    const fogCol = new THREE.Color(fogHex);
+    let lanternInt = 0.18;
     let fireflyOpacity = 0;
 
     if (h >= 16.5 && h < 19.5) {
@@ -1957,36 +2038,54 @@ export class GameEngine {
       top.lerp(new THREE.Color(0x5264a8), t);
       bottom.lerp(new THREE.Color(0xffb380), t);
       sunCol.lerp(new THREE.Color(0xffa968), t);
-      sunInt = THREE.MathUtils.lerp(1.5, 0.95, t);
-      hemiInt = THREE.MathUtils.lerp(0.88, 0.58, t);
+      sunInt = THREE.MathUtils.lerp(sunInt, 0.98, t);
+      hemiInt = THREE.MathUtils.lerp(hemiInt, 0.6, t);
       fogCol.lerp(new THREE.Color(0xf7c19e), t);
-      lanternInt = THREE.MathUtils.lerp(0.25, 1.5, t);
-      fireflyOpacity = t * 0.65;
+      lanternInt = THREE.MathUtils.lerp(0.25, 1.55, t);
+      fireflyOpacity = t * 0.7;
     } else if (h >= 19.5 || h < 5.5) {
       top.set(0x182b52);
       bottom.set(0x354d7c);
       sunCol.set(0x9fb8ff);
-      sunInt = 0.42;
-      hemiInt = 0.42;
+      sunInt = 0.44;
+      hemiInt = 0.45;
       fogCol.set(0x23375d);
-      lanternInt = 2.0;
+      lanternInt = 2.05;
       fireflyOpacity = 0.92;
     } else if (rainy) {
-      top.set(0x5d8299);
-      bottom.set(0xadc6d1);
-      sunCol.set(0xd7e8f0);
+      top.lerp(new THREE.Color(0x5d8299), 0.72);
+      bottom.lerp(new THREE.Color(0xadc6d1), 0.72);
+      sunCol.lerp(new THREE.Color(0xd7e8f0), 0.7);
       sunInt = 0.92;
       hemiInt = 0.78;
-      fogCol.set(0xa9c3d0);
-      lanternInt = 0.9;
+      fogCol.lerp(new THREE.Color(0xa9c3d0), 0.75);
+      lanternInt = 0.95;
     }
 
     this.world.skyUniforms.topColor.value.copy(top);
     this.world.skyUniforms.bottomColor.value.copy(bottom);
     this.sunLight.color.copy(sunCol);
     this.sunLight.intensity = sunInt;
+    this.hemiLight.color.set(hemiSkyHex);
+    this.hemiLight.groundColor.set(hemiGroundHex);
     this.hemiLight.intensity = hemiInt;
     (this.scene.fog as THREE.FogExp2).color.copy(fogCol);
+
+    // Apply seasonal tint to grass, sand, ocean, and foliage in BOTH island & town
+    this.world.grassMat.color.set(grassHex);
+    this.world.beachMat.color.set(sandHex);
+    (this.world.waterMesh.material as THREE.MeshStandardMaterial).color.set(waterHex);
+    this.world.leafMats.forEach((m) => m.color.set(leafHex));
+
+    this.townZone.grassMat.color.set(grassHex);
+    this.townZone.sandMat.color.set(sandHex);
+    (this.townZone.waterMesh.material as THREE.MeshStandardMaterial).color.set(waterHex);
+    this.townZone.leafMats.forEach((m) => m.color.set(leafHex));
+
+    this.world.seasonParticles.visible = true;
+    this.world.seasonParticleMat.color.set(particleHex);
+    this.world.seasonParticleMat.size = particleSize;
+    this.world.seasonParticleMat.opacity = h >= 19.5 || h < 5.5 ? particleOpacity * 0.35 : particleOpacity;
 
     const sunAngle = ((h - 6) / 14) * Math.PI;
     this.sunLight.position.set(Math.cos(sunAngle) * 18, Math.max(8, Math.sin(sunAngle) * 24), 12);
@@ -1996,24 +2095,29 @@ export class GameEngine {
     for (const light of this.townZone.lampLights) light.intensity = lanternInt;
     for (const bulb of this.townZone.lampBulbs) bulb.emissiveIntensity = Math.min(1.6, lanternInt * 0.75 + 0.15);
     (this.world.fireflies.material as THREE.PointsMaterial).opacity = fireflyOpacity;
-    this.rainPoints.visible = rainy && this.zone === 'island';
+    this.rainPoints.visible = rainy;
   }
 
   private clampToBounds(pos: THREE.Vector3): void {
     if (this.zone === 'town') {
-      // Allow walking onto town dive pier
-      if (Math.abs(pos.x - -7.0) < 1.1 && pos.z > 7.2 && pos.z < 11.2) return;
-      pos.x = THREE.MathUtils.clamp(pos.x, -13.0, 12.6);
-      pos.z = THREE.MathUtils.clamp(pos.z, -7.8, 7.8);
-      // Avoid clipping through center fountain
-      const df = Math.hypot(pos.x - TOWN_POIS.fountain.x, pos.z - TOWN_POIS.fountain.z);
-      if (df < 2.2) {
-        const a = Math.atan2(pos.z - TOWN_POIS.fountain.z, pos.x - TOWN_POIS.fountain.x);
-        pos.x = TOWN_POIS.fountain.x + Math.cos(a) * 2.2;
-        pos.z = TOWN_POIS.fountain.z + Math.sin(a) * 2.2;
+      const onDivePier = Math.abs(pos.x - -7.0) < 0.85 && pos.z > 7.2 && pos.z < 11.2;
+      const onWestBridge = Math.abs(pos.z - 1.0) < 1.05 && pos.x < -12.0 && pos.x > -15.4;
+      if (onDivePier) {
+        pos.x = THREE.MathUtils.clamp(pos.x, -7.75, -6.25);
+        pos.z = THREE.MathUtils.clamp(pos.z, 7.2, 11.1);
+        return;
       }
+      if (onWestBridge) {
+        pos.z = THREE.MathUtils.clamp(pos.z, 0.05, 1.95);
+        pos.x = THREE.MathUtils.clamp(pos.x, -15.2, -12.0);
+        return;
+      }
+      pos.x = THREE.MathUtils.clamp(pos.x, -12.9, 12.5);
+      pos.z = THREE.MathUtils.clamp(pos.z, -7.6, 7.7);
+      resolveAllColliders(pos, PLAYER_RADIUS, TOWN_BOX_COLLIDERS, TOWN_CIRCLE_COLLIDERS, 2);
       return;
     }
+
     if (this.zone === 'mine') {
       const r = Math.hypot(pos.x, pos.z);
       if (r > 6.7) {
@@ -2021,8 +2125,13 @@ export class GameEngine {
         pos.x *= s;
         pos.z *= s;
       }
+      const nodeCircles: CircleCollider[] = this.mineNodes
+        .filter((n) => !n.broken)
+        .map((n) => ({ x: n.x, z: n.z, r: 0.72 }));
+      resolveAllColliders(pos, PLAYER_RADIUS, [], nodeCircles, 2);
       return;
     }
+
     if (this.zone === 'reef') {
       const r = Math.hypot(pos.x, pos.z);
       if (r > 6.8) {
@@ -2035,11 +2144,14 @@ export class GameEngine {
 
     // Southern pier walk
     if (pos.z > 9.4 && pos.z < 16.0 && Math.abs(pos.x) < 1.15) {
+      pos.x = THREE.MathUtils.clamp(pos.x, -0.95, 0.95);
       pos.z = Math.min(15.6, pos.z);
       return;
     }
     // East bridge walk toward Kota Karang
-    if (Math.abs(pos.z - 1.0) < 1.4 && pos.x > 11.0 && pos.x < 15.2) {
+    if (Math.abs(pos.z - 1.0) < 1.25 && pos.x > 11.4 && pos.x < 15.6) {
+      pos.z = THREE.MathUtils.clamp(pos.z, 0.05, 1.95);
+      pos.x = Math.min(15.3, pos.x);
       return;
     }
 
@@ -2051,13 +2163,11 @@ export class GameEngine {
       pos.x *= s;
       pos.z = 0.5 + (pos.z - 0.5) * s;
     }
-    if (pos.z < -5.85 && Math.abs(pos.x) < 3.15) pos.z = -5.85;
-    const dw = Math.hypot(pos.x - POIS.well.x, pos.z - POIS.well.z);
-    if (dw < 1.45) {
-      const a = Math.atan2(pos.z - POIS.well.z, pos.x - POIS.well.x);
-      pos.x = POIS.well.x + Math.cos(a) * 1.45;
-      pos.z = POIS.well.z + Math.sin(a) * 1.45;
-    }
+
+    const decoCols = getDecorationColliders(this.state.decorations);
+    const boxes = [...ISLAND_BOX_COLLIDERS, ...getHouseUpgradeColliders(this.state.houseLevel), ...decoCols.boxes];
+    const circles = [...ISLAND_CIRCLE_COLLIDERS, ...decoCols.circles];
+    resolveAllColliders(pos, PLAYER_RADIUS, boxes, circles, 2);
   }
 
   private loop = (now: number): void => {
@@ -2119,17 +2229,14 @@ export class GameEngine {
           sp.position.y = (sp.position.y > 1.1 ? 1.28 : 0.95) + Math.sin(this.elapsed * 4.5) * 0.08;
         }
       });
-      if (this.rainPoints.visible) {
-        const attr = this.rainPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
-        for (let i = 0; i < attr.count; i++) {
-          let y = attr.getY(i) - dt * 16;
-          if (y < -0.5) y = 17;
-          attr.setY(i, y);
-        }
-        attr.needsUpdate = true;
-      }
     } else if (this.zone === 'town') {
-      this.textures.water.offset.x += dt * 0.032;
+      this.textures.water.offset.x += dt * 0.035;
+      this.textures.water.offset.y += dt * 0.022;
+      this.townZone.foamRing.scale.set(
+        1.06 + Math.sin(this.elapsed * 1.4) * 0.016,
+        0.82 + Math.sin(this.elapsed * 1.4) * 0.012,
+        1
+      );
       const isFest = getFestivalForDay(this.state.day) !== null;
       for (const id of NPC_ORDER) {
         const stop = getNpcScheduleTarget(id, this.state.timeMinutes, this.state.weather, isFest);
@@ -2216,6 +2323,36 @@ export class GameEngine {
         attr.setY(i, y);
       }
       attr.needsUpdate = true;
+    }
+
+    // Shared ambient weather & seasonal atmosphere particles (island & town)
+    if (this.rainPoints.visible) {
+      const attr = this.rainPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < attr.count; i++) {
+        let y = attr.getY(i) - dt * 16;
+        if (y < -0.5) y = 17;
+        attr.setY(i, y);
+      }
+      attr.needsUpdate = true;
+    }
+    if (this.world.seasonParticles.visible) {
+      const season = getSeasonName(this.state.day);
+      const attr = this.world.seasonParticles.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const fallRate = season === 'Hujan' ? 4.2 : season === 'Gugur' ? 1.15 : season === 'Semi' ? 0.85 : 0.25;
+      const driftRate = season === 'Panas' ? 0.35 : 0.95;
+      for (let i = 0; i < attr.count; i++) {
+        let x = attr.getX(i) + Math.sin(this.elapsed * 0.9 + i * 0.7) * dt * driftRate;
+        let y = attr.getY(i) - dt * fallRate;
+        if (y < 0.2) y = 10.5;
+        if (x > 14.5) x = -14.5;
+        else if (x < -14.5) x = 14.5;
+        attr.setX(i, x);
+        attr.setY(i, y);
+      }
+      attr.needsUpdate = true;
+    }
+    if ((this.world.fireflies.material as THREE.PointsMaterial).opacity > 0.02) {
+      this.world.fireflies.position.y = Math.sin(this.elapsed * 1.1) * 0.28;
     }
 
     // Burst particles
@@ -2341,7 +2478,7 @@ export class GameEngine {
       this.timeAccum = 0;
       this.state.timeMinutes += 10;
       if (this.state.timeMinutes >= 23 * 60 + 50) this.state.timeMinutes = 23 * 60 + 50;
-      if (this.zone === 'island') this.updateAtmosphere();
+      if (this.zone === 'island' || this.zone === 'town') this.updateAtmosphere();
     }
   }
 
@@ -2546,8 +2683,7 @@ export class GameEngine {
             return;
           }
           if (data.kind === 'cafe') {
-            const rp = this.getNpcRig('raka').root.position;
-            this.moveTarget = new THREE.Vector3(rp.x - 0.8, 0, rp.z + 0.9);
+            this.moveTarget = new THREE.Vector3(4.5, 0, 3.0);
             this.pendingInteract = () => this.interactWithNpc('raka');
             return;
           }
