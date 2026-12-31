@@ -32,6 +32,15 @@ import {
   getWeekdayName,
   getWeekdayShort,
 } from '../game/schedules';
+import {
+  BLUE_FEATHER_COST,
+  BOUQUET_COST,
+  DATING_MIN_HEARTS,
+  MARRIAGE_MIN_HEARTS,
+  MAX_NPC_HEARTS,
+  ROMANCE_DIALOGS,
+  getRelationshipStage,
+} from '../game/romance';
 import type { GameEngine } from '../game/engine';
 import type { DailySummary, FestivalKind, HudSnapshot, ItemId, MinigameResult, NpcId } from '../game/types';
 import { ITEM_ICONS, TOOL_ICONS, UI_ICONS } from './icons';
@@ -106,6 +115,10 @@ export class HudController {
   private homeTitle = document.getElementById('home-title')!;
   private homeSubtitle = document.getElementById('home-subtitle')!;
   private homeContent = document.getElementById('home-content')!;
+  private weddingModal = document.getElementById('wedding-modal')!;
+  private weddingTitle = document.getElementById('wedding-title')!;
+  private weddingSubtitle = document.getElementById('wedding-subtitle')!;
+  private weddingBody = document.getElementById('wedding-body')!;
   private dialogModal = document.getElementById('dialog-modal')!;
   private dialogAvatar = document.getElementById('dialog-avatar')!;
   private dialogName = document.getElementById('dialog-name')!;
@@ -242,6 +255,10 @@ export class HudController {
     document.getElementById('btn-close-festival')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-close-event')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-close-home')!.addEventListener('click', () => this.closeModals());
+    document.getElementById('btn-wedding-done')!.addEventListener('click', () => {
+      this.closeModals();
+      this.engine.enterZone('plaza');
+    });
     document.getElementById('btn-next-day')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-reset-save')!.addEventListener('click', () => {
       this.closeModals();
@@ -255,7 +272,11 @@ export class HudController {
     document.getElementById('tab-decor')!.addEventListener('click', () => this.switchShopTab('decor'));
 
     this.modalBackdrop.addEventListener('click', (e) => {
-      if (e.target === this.modalBackdrop && this.summaryModal.classList.contains('hidden')) {
+      if (
+        e.target === this.modalBackdrop &&
+        this.summaryModal.classList.contains('hidden') &&
+        this.weddingModal.classList.contains('hidden')
+      ) {
         this.closeModals();
       }
     });
@@ -265,7 +286,11 @@ export class HudController {
       if (e.code === 'KeyB') {
         if (this.bagModal.classList.contains('hidden')) this.openBag();
         else this.closeModals();
-      } else if (e.code === 'Escape' && this.summaryModal.classList.contains('hidden')) {
+      } else if (
+        e.code === 'Escape' &&
+        this.summaryModal.classList.contains('hidden') &&
+        this.weddingModal.classList.contains('hidden')
+      ) {
         this.closeModals();
       }
     });
@@ -611,6 +636,39 @@ export class HudController {
           <div class="shop-row-actions">
             ${s.pickaxeUpgraded ? `<button type="button" class="btn-ghost" disabled>Dimiliki</button>` : `<button type="button" class="btn-secondary" id="btn-upg-pick">Upgrade</button>`}
           </div>
+        </div>
+        <div class="section-label">Hadiah Cinta &amp; Pernikahan</div>
+        <div class="shop-row">
+          <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.heart}</span></div>
+          <div class="shop-row-info">
+            <strong>Kalung Kerang (Pacaran)</strong>
+            <span>Berikan ke warga dengan ≥ ${DATING_MIN_HEARTS}♥ untuk mulai berpacaran!</span>
+          </div>
+          <div class="shop-row-actions">
+            ${
+              s.spouseId || s.datingNpcId
+                ? `<button type="button" class="btn-ghost" disabled>Sudah Berpasangan</button>`
+                : s.hasBouquet
+                  ? `<button type="button" class="btn-ghost" disabled>Di Tas</button>`
+                  : `<button type="button" class="btn-primary" id="btn-buy-bouquet">${BOUQUET_COST}g</button>`
+            }
+          </div>
+        </div>
+        <div class="shop-row">
+          <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
+          <div class="shop-row-info">
+            <strong>Bulu Biru Karang (Menikah)</strong>
+            <span>Lamar warga dengan ≥ ${MARRIAGE_MIN_HEARTS}♥ (syarat Rumah Lv.3 Resort Karang Agung)!</span>
+          </div>
+          <div class="shop-row-actions">
+            ${
+              s.spouseId
+                ? `<button type="button" class="btn-ghost" disabled>Sudah Menikah ♥</button>`
+                : s.hasBlueFeather
+                  ? `<button type="button" class="btn-ghost" disabled>Di Tas</button>`
+                  : `<button type="button" class="btn-secondary" id="btn-buy-feather">${BLUE_FEATHER_COST}g</button>`
+            }
+          </div>
         </div>`;
 
       document.getElementById('btn-upg-house')?.addEventListener('click', () => {
@@ -627,6 +685,14 @@ export class HudController {
       });
       document.getElementById('btn-upg-pick')?.addEventListener('click', () => {
         this.engine.upgradePickaxe();
+        this.renderShop();
+      });
+      document.getElementById('btn-buy-bouquet')?.addEventListener('click', () => {
+        this.engine.buyBouquet();
+        this.renderShop();
+      });
+      document.getElementById('btn-buy-feather')?.addEventListener('click', () => {
+        this.engine.buyBlueFeather();
         this.renderShop();
       });
     } else if (this.activeShopTab === 'animals') {
@@ -718,12 +784,20 @@ export class HudController {
           </div>
         </div>`;
 
+    const romBadge = s.spouseId
+      ? `<div class="shop-row fest-card"><div class="shop-row-info"><strong>Menikah dengan ${NPCS[s.spouseId].name} ♥</strong><span>Menikah sejak Hari ${s.weddingDay} • Pasanganmu menunggumu di rumah!</span></div></div>`
+      : s.hasBlueFeather || s.hasBouquet
+        ? `<div class="shop-row"><div class="shop-row-info"><strong>Hadiah Spesial di Tas:</strong><span>${s.hasBouquet ? 'Kalung Kerang (Pacaran ≥4♥)' : ''}${s.hasBouquet && s.hasBlueFeather ? ' • ' : ''}${s.hasBlueFeather ? 'Bulu Biru Karang (Menikah ≥8♥)' : ''}</span></div></div>`
+        : '';
+
     const npcsHtml =
-      `<div class="section-label">Pertemanan Warga</div>` +
+      `<div class="section-label">Pertemanan &amp; Afeksi Warga (0–${MAX_NPC_HEARTS}♥)</div>` +
+      romBadge +
       NPC_ORDER.map((id) => {
         const npc = NPCS[id];
         const hearts = s.npcHearts[id];
         const filled = Math.floor(hearts);
+        const stage = getRelationshipStage(hearts, s.datingNpcId === id, s.spouseId === id);
         const badges: string[] = [];
         if (s.todayBirthdayNpc === id) badges.push('🎂 Ultah!');
         if (s.availableHeartEventNpcIds.includes(id)) badges.push('★ Event Siap!');
@@ -731,9 +805,9 @@ export class HudController {
         return `<div class="shop-row">
           <div class="shop-row-icon" style="background:${npc.color};color:#fff;font-weight:800">${npc.name[0]}</div>
           <div class="shop-row-info">
-            <strong>${npc.name} · ${npc.role}${badgeText}</strong>
-            <span class="heart-row">${'♥'.repeat(filled)}${'♡'.repeat(5 - filled)} (${hearts}/5)</span>
-            <span>Suka: ${npc.favorites.map((f) => ITEMS[f].name.split(' ')[0]).join(', ')}</span>
+            <strong>${npc.name} · ${npc.role} <span style="display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;font-size:0.65rem;font-weight:800;color:${stage.color};background:${stage.bg};">${stage.label}</span>${badgeText}</strong>
+            <span class="heart-row" style="color:${stage.color};font-size:0.8rem;">${'♥'.repeat(filled)}${'♡'.repeat(MAX_NPC_HEARTS - filled)} (${hearts}/${MAX_NPC_HEARTS})</span>
+            <span>Suka: ${npc.favorites.map((f) => ITEMS[f].name).join(', ')}</span>
           </div>
         </div>`;
       }).join('');
@@ -811,9 +885,10 @@ export class HudController {
     this.dialogModal.classList.remove('hidden');
     this.engine.setPaused(true);
 
+    const stage = getRelationshipStage(hearts, this.latest.datingNpcId === npcId, this.latest.spouseId === npcId);
     this.dialogAvatar.textContent = npc.name[0];
     this.dialogAvatar.style.background = npc.color;
-    this.dialogName.innerHTML = `${npc.name} <span class="heart-row">${'♥'.repeat(Math.floor(hearts))}${'♡'.repeat(5 - Math.floor(hearts))}</span>`;
+    this.dialogName.innerHTML = `${npc.name} <span style="display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;font-size:0.65rem;font-weight:800;color:${stage.color};background:${stage.bg};vertical-align:middle;">${stage.label}</span><div class="heart-row" style="color:${stage.color};font-size:0.78rem;margin-top:2px;">${'♥'.repeat(Math.floor(hearts))}${'♡'.repeat(MAX_NPC_HEARTS - Math.floor(hearts))} (${hearts}/${MAX_NPC_HEARTS})</div>`;
 
     const giftItems = (Object.keys(this.latest.items) as ItemId[]).filter((id) => this.latest!.items[id] > 0).slice(0, 5);
     const giftBlock =
@@ -835,6 +910,14 @@ export class HudController {
 
     const actionBtns: string[] = [];
     const zone = this.latest.zone;
+    if (this.latest.spouseId === npcId && !this.latest.spouseGiftToday) {
+      actionBtns.push(`<button type="button" class="btn-leaf" id="dlg-spouse-gift">Bekal Cinta (+35 ST)</button>`);
+    }
+    if (!this.latest.spouseId && this.latest.hasBlueFeather && hearts >= MARRIAGE_MIN_HEARTS && this.latest.houseLevel >= 3) {
+      actionBtns.push(`<button type="button" class="btn-primary" id="dlg-propose">💍 Lamar (Bulu Biru!)</button>`);
+    } else if (!this.latest.spouseId && !this.latest.datingNpcId && this.latest.hasBouquet && hearts >= DATING_MIN_HEARTS) {
+      actionBtns.push(`<button type="button" class="btn-primary" id="dlg-confess">♥ Ajak Pacaran</button>`);
+    }
     const [hhStr, mmStr] = this.latest.timeText.split(':');
     const curMins = (Number(hhStr) || 0) * 60 + (Number(mmStr) || 0);
     const festName = this.latest.currentFestival?.name ?? null;
@@ -909,6 +992,16 @@ export class HudController {
       });
     });
 
+    document.getElementById('dlg-spouse-gift')?.addEventListener('click', () => {
+      this.engine.claimSpouseMorningGift();
+      this.closeModals();
+    });
+    document.getElementById('dlg-confess')?.addEventListener('click', () => {
+      this.engine.confessNpc(npcId);
+    });
+    document.getElementById('dlg-propose')?.addEventListener('click', () => {
+      this.engine.proposeNpc(npcId);
+    });
     document.getElementById('dlg-buy')?.addEventListener('click', () => this.openShop('buy'));
     document.getElementById('dlg-sell')?.addEventListener('click', () => this.openShop('sell'));
     document.getElementById('dlg-upg')?.addEventListener('click', () => this.openShop('upgrade'));
@@ -1497,6 +1590,29 @@ export class HudController {
     });
   }
 
+  openWedding(npcId: NpcId, vows: string): void {
+    const npc = NPCS[npcId];
+    const giftLabel = ROMANCE_DIALOGS[npcId].morningGiftLabel;
+    this.closeAllInnerModals();
+    this.modalBackdrop.classList.remove('hidden');
+    this.weddingModal.classList.remove('hidden');
+    this.engine.setPaused(true);
+
+    this.weddingTitle.textContent = `Selamat Menikah dengan ${npc.name}!`;
+    this.weddingSubtitle.textContent = 'Seluruh warga berkumpul merayakan di Lapangan Kota Karang';
+    this.weddingBody.innerHTML = `
+      <div class="shop-row fest-card" style="text-align:left;">
+        <div class="shop-row-info">
+          <strong>Janji Setia ${npc.name}</strong>
+          <span>"${vows}"</span>
+        </div>
+      </div>
+      <div class="summary-line"><span>Status Hubungan</span><span style="color:#be123c;font-weight:800;">Pasangan Hidup (10/10♥)</span></div>
+      <div class="summary-line"><span>Hati Warga Lain</span><span>+0.5♥ semua warga</span></div>
+      <div class="summary-line"><span>Bekal Harian</span><span>+35 ST &amp; ${giftLabel} (bicara di rumah)</span></div>
+    `;
+  }
+
   openDaySummary(summary: DailySummary): void {
     this.closeAllInnerModals();
     this.modalBackdrop.classList.remove('hidden');
@@ -1512,6 +1628,10 @@ export class HudController {
         : `Musim ${summary.seasonName} • Cuaca cerah & segar untuk bertani.`;
 
     const lines: string[] = [];
+    if (this.latest?.spouseId) {
+      const sp = NPCS[this.latest.spouseId];
+      lines.push(`<div class="summary-line"><span>♥ ${sp.name}</span><span>Menunggumu dengan bekal cinta!</span></div>`);
+    }
     if (summary.shipped.length > 0) {
       summary.shipped.forEach((s) => {
         lines.push(`<div class="summary-line"><span>${ITEMS[s.itemId].name} ×${s.qty}</span><span>+${s.qty * s.unitPrice}g</span></div>`);
@@ -1545,6 +1665,7 @@ export class HudController {
     this.festivalModal.classList.add('hidden');
     this.eventModal.classList.add('hidden');
     this.homeModal.classList.add('hidden');
+    this.weddingModal.classList.add('hidden');
     this.dialogModal.classList.add('hidden');
     this.summaryModal.classList.add('hidden');
   }

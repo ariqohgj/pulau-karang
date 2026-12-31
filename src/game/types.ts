@@ -227,6 +227,12 @@ export interface SaveData {
   cabinetItems: Record<ItemId, number>;
   bathedDay: number;
   tomorrowWeather: WeatherKind;
+  hasBouquet: boolean;
+  hasBlueFeather: boolean;
+  datingNpcId: NpcId | null;
+  spouseId: NpcId | null;
+  weddingDay: number;
+  spouseGiftDay: number;
   totalEarnedAllTime: number;
   totalHarvested: number;
   fishCaught: number;
@@ -256,6 +262,7 @@ export type ContextActionKind =
   | 'bath'
   | 'kitchen'
   | 'cabinet'
+  | 'spouse'
   | 'shop'
   | 'npc'
   | 'forage'
@@ -315,6 +322,12 @@ export interface HudSnapshot {
   fridgeItems: Record<ItemId, number>;
   cabinetItems: Record<ItemId, number>;
   bathedToday: boolean;
+  hasBouquet: boolean;
+  hasBlueFeather: boolean;
+  datingNpcId: NpcId | null;
+  spouseId: NpcId | null;
+  weddingDay: number;
+  spouseGiftToday: boolean;
   animals: AnimalState[];
   decorations: DecorationId[];
   npcHearts: Record<NpcId, number>;

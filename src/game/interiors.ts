@@ -3,6 +3,7 @@ import { createNpcCharacter, createShopkeeperSari, type NpcRig } from './charact
 import { createAnvilOnStump, createProduceCrate } from './meshKit';
 import type { TextureBundle } from './textures';
 import type { BoxCollider } from './collision';
+import type { NpcId } from './types';
 
 export const HOME_POIS = {
   exitDoor: new THREE.Vector3(0, 0, 3.25),
@@ -12,6 +13,7 @@ export const HOME_POIS = {
   fridge: new THREE.Vector3(3.45, 0, -2.3),
   bath: new THREE.Vector3(-2.7, 0, 1.3),
   kitchen: new THREE.Vector3(3.25, 0, 0.75),
+  spouse: new THREE.Vector3(0.95, 0, -0.75),
 };
 
 export const SHOP_INTERIOR_POIS = {
@@ -27,6 +29,7 @@ export interface HomeInteriorRefs {
   tvScreenMat: THREE.MeshStandardMaterial;
   bathWater: THREE.Mesh;
   potSteam: THREE.Mesh[];
+  spouseRigs: Record<NpcId, NpcRig>;
 }
 
 export interface ShopInteriorRefs {
@@ -374,7 +377,23 @@ export function buildHomeInterior(textures: TextureBundle): HomeInteriorRefs {
 
   group.add(lv3Group);
 
-  return { group, lv2Group, lv3Group, tvScreenMat, bathWater, potSteam };
+  const spouseRigs: Record<NpcId, NpcRig> = {
+    sari: createShopkeeperSari(textures.shadowBlob),
+    budi: createNpcCharacter('budi', textures.shadowBlob),
+    maya: createNpcCharacter('maya', textures.shadowBlob),
+    raka: createNpcCharacter('raka', textures.shadowBlob),
+    dewi: createNpcCharacter('dewi', textures.shadowBlob),
+    nando: createNpcCharacter('nando', textures.shadowBlob),
+  };
+  (['sari', 'budi', 'maya', 'raka', 'dewi', 'nando'] as NpcId[]).forEach((id) => {
+    const r = spouseRigs[id].root;
+    r.position.copy(HOME_POIS.spouse);
+    r.visible = false;
+    tagInteractive(r, 'spouse');
+    group.add(r);
+  });
+
+  return { group, lv2Group, lv3Group, tvScreenMat, bathWater, potSteam, spouseRigs };
 }
 
 export function buildShopInterior(

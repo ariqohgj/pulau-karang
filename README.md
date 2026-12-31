@@ -1,8 +1,11 @@
-# Pulau Karang — Cozy Island Farm v7 (3D Web & Android-Ready)
+# Pulau Karang — Cozy Island Farm v8 (3D Web & Android-Ready)
 
 Game bertani 3D *stylized* tropis berbasis web (**Three.js + TypeScript + Vite**) yang terinspirasi dari *Coral Island* dan *Harvest Moon: Back to Nature / SoS: FoMT*. Proyek ini sudah dilengkapi konfigurasi **Capacitor** sehingga siap di-port menjadi aplikasi **Android (APK/AAB)**.
 
-## Fitur Lengkap v7 (6 Warga Hidup, Jam Buka Toko & 7 Festival!)
+## Fitur Lengkap v8 (Sistem Afeksi 0–10♥, Pacaran & Pernikahan!)
+- **Sistem Afeksi & Status Hubungan (`romance.ts`):** Hati warga kini berkembang hingga **10♥** dengan warna & tingkat hubungan (**Kenalan → Teman → Sahabat → Akrab → Spesial → Pacar ♥ → Pasangan Hidup ♥**). Semua **6 warga** (**Sari, Budi, Maya, Raka, Dewi, Nando**) bisa diajak pacaran maupun dinikahi!
+- **Kalung Kerang (Pacaran) & Bulu Biru Karang (Menikah):** Beli di tab **Alat & Rumah** toko (**Kalung Kerang 350g**, syarat **≥ 4♥** untuk pacaran; **Bulu Biru Karang 1200g**, syarat **Rumah Lv.3 & ≥ 8♥** untuk melamar!).
+- **Upacara Pernikahan & Kehidupan Rumah Tangga:** Melamar membuka upacara pernikahan spesial di **Lapangan Kota Karang** (+0.5♥ semua warga!). Setelah menikah, pasanganmu tinggal di dalam **rumahmu (`home_interior`)**, menyambut dengan dialog hangat & memberi **Bekal Cinta (+35 Stamina + item khas) 1×/hari**!
 - **2 Warga Baru dengan Jadwal & Persona (`character.ts`, `npcBehavior.ts`, `events.ts`):**
   - **Koki Dewi** (Ultah Hari 8) — mengenakan topi koki tinggi & sendok kayu, jalan dari Toko Sari → Kafe Kelapa → Air Mancur → Gerbang Lapangan, punya **Event Hati** & menjadi tuan rumah **Festival Memasak Karang**.
   - **Kapten Nando** (Ultah Hari 2) — mengenakan topi nahkoda putih-emas & dayung kayu, jalan dari Dermaga Selatan → Balai Selam Maya → Bengkel Budi → Dermaga Senja, punya **Event Hati** & menjadi tuan rumah **Balap Perahu Layar**.

@@ -58,6 +58,14 @@ import {
 import { FRIEND_LINES, getNpcScheduleTarget } from './npcBehavior';
 import { getShopOpenStatus, type ShopBuildingId } from './schedules';
 import {
+  BLUE_FEATHER_COST,
+  BOUQUET_COST,
+  DATING_MIN_HEARTS,
+  MARRIAGE_MIN_HEARTS,
+  MAX_NPC_HEARTS,
+  ROMANCE_DIALOGS,
+} from './romance';
+import {
   ISLAND_BOX_COLLIDERS,
   ISLAND_CIRCLE_COLLIDERS,
   PLAYER_RADIUS,
@@ -141,6 +149,7 @@ export interface EngineCallbacks {
   onOpenFestival: (overrideKind?: FestivalKind, isPractice?: boolean) => void;
   onOpenHeartEvent: (event: HeartEventDef) => void;
   onOpenHomeStation: (station: 'tv' | 'fridge' | 'kitchen' | 'cabinet') => void;
+  onOpenWedding: (npcId: NpcId, vows: string) => void;
   onDaySummary: (summary: DailySummary) => void;
 }
 
@@ -915,7 +924,7 @@ export class GameEngine {
     const isFav = npc.favorites.includes(itemId);
     const isBirthday = NPC_BIRTHDAYS[npcId].seasonDay === getSeasonDay(this.state.day);
     const delta = (isFav ? 1.0 : 0.4) * (isBirthday ? 2 : 1);
-    this.state.npcHearts[npcId] = Math.min(5, Math.round((this.state.npcHearts[npcId] + delta) * 10) / 10);
+    this.state.npcHearts[npcId] = Math.min(MAX_NPC_HEARTS, Math.round((this.state.npcHearts[npcId] + delta) * 10) / 10);
     this.audio.playHarvest();
     this.persistSave();
     const reply = isBirthday
@@ -930,6 +939,123 @@ export class GameEngine {
     );
     this.emitHud();
     return true;
+  }
+
+  buyBouquet(): void {
+    if (this.state.hasBouquet) {
+      this.cb.onToast('Kamu sudah punya Kalung Kerang di tas!', 'info');
+      return;
+    }
+    if (this.state.datingNpcId || this.state.spouseId) {
+      this.cb.onToast('Kamu sudah memiliki pasangan spesial!', 'info');
+      return;
+    }
+    if (this.state.gold < BOUQUET_COST) {
+      this.audio.playError();
+      this.cb.onToast(`Emas tidak cukup — butuh ${BOUQUET_COST}g untuk Kalung Kerang.`, 'warn');
+      return;
+    }
+    this.state.gold -= BOUQUET_COST;
+    this.state.hasBouquet = true;
+    this.audio.playCoin();
+    this.cb.onToast('Kalung Kerang dibeli! Berikan pada warga dengan ≥ 4♥ untuk mengajak pacaran.', 'success');
+    this.persistSave();
+    this.emitHud();
+  }
+
+  buyBlueFeather(): void {
+    if (this.state.spouseId) {
+      this.cb.onToast('Kamu sudah menikah bahagia!', 'info');
+      return;
+    }
+    if (this.state.hasBlueFeather) {
+      this.cb.onToast('Kamu sudah membawa Bulu Biru Karang!', 'info');
+      return;
+    }
+    if (this.state.houseLevel < 3) {
+      this.audio.playError();
+      this.cb.onToast('Upgrade rumah ke Lv.3 (Resort Karang Agung) dulu sebelum membeli Bulu Biru!', 'warn');
+      return;
+    }
+    if (this.state.gold < BLUE_FEATHER_COST) {
+      this.audio.playError();
+      this.cb.onToast(`Emas tidak cukup — butuh ${BLUE_FEATHER_COST}g untuk Bulu Biru Karang.`, 'warn');
+      return;
+    }
+    this.state.gold -= BLUE_FEATHER_COST;
+    this.state.hasBlueFeather = true;
+    this.audio.playCoin();
+    this.cb.onToast('Bulu Biru Karang dibeli! Lamar warga dengan ≥ 8♥ untuk menikah!', 'success');
+    this.persistSave();
+    this.emitHud();
+  }
+
+  confessNpc(npcId: NpcId): void {
+    if (this.state.spouseId) return;
+    if (!this.state.hasBouquet) {
+      this.cb.onToast('Beli Kalung Kerang dulu di Toko Bibit Sari (Tab Alat & Rumah)!', 'warn');
+      return;
+    }
+    if (this.state.npcHearts[npcId] < DATING_MIN_HEARTS) {
+      this.cb.onToast(`Butuh minimal ${DATING_MIN_HEARTS}♥ untuk mengajak ${NPCS[npcId].name} pacaran.`, 'warn');
+      return;
+    }
+    this.state.hasBouquet = false;
+    this.state.datingNpcId = npcId;
+    this.state.npcHearts[npcId] = Math.min(MAX_NPC_HEARTS, Math.round((this.state.npcHearts[npcId] + 0.8) * 10) / 10);
+    this.audio.playNewDay();
+    this.cb.onOpenNpcDialog(npcId, ROMANCE_DIALOGS[npcId].confessionAccept, 'Sekarang Pacaran! ♥');
+    this.cb.onToast(`Selamat! Kamu dan ${NPCS[npcId].name} resmi berpacaran!`, 'success');
+    this.persistSave();
+    this.emitHud();
+  }
+
+  proposeNpc(npcId: NpcId): void {
+    if (this.state.spouseId) return;
+    if (!this.state.hasBlueFeather) {
+      this.cb.onToast('Beli Bulu Biru Karang dulu di Toko Bibit Sari!', 'warn');
+      return;
+    }
+    if (this.state.houseLevel < 3) {
+      this.cb.onToast('Upgrade rumah ke Lv.3 (Resort Karang Agung) dulu untuk tinggal berdua!', 'warn');
+      return;
+    }
+    if (this.state.npcHearts[npcId] < MARRIAGE_MIN_HEARTS) {
+      this.cb.onToast(`Butuh minimal ${MARRIAGE_MIN_HEARTS}♥ untuk melamar ${NPCS[npcId].name}.`, 'warn');
+      return;
+    }
+    this.state.hasBlueFeather = false;
+    this.state.datingNpcId = npcId;
+    this.state.spouseId = npcId;
+    this.state.weddingDay = this.state.day;
+    this.state.npcHearts[npcId] = MAX_NPC_HEARTS;
+    NPC_ORDER.forEach((id) => {
+      if (id !== npcId) {
+        this.state.npcHearts[id] = Math.min(MAX_NPC_HEARTS, Math.round((this.state.npcHearts[id] + 0.5) * 10) / 10);
+      }
+    });
+    this.syncHouseAndDecorations();
+    this.audio.playNewDay();
+    this.persistSave();
+    this.emitHud();
+    this.cb.onOpenWedding(npcId, ROMANCE_DIALOGS[npcId].vows);
+  }
+
+  claimSpouseMorningGift(): void {
+    const sp = this.state.spouseId;
+    if (!sp) return;
+    if (this.state.spouseGiftDay === this.state.day) {
+      this.cb.onToast(`${NPCS[sp].name} tersenyum: "Bekal hari ini sudah kamu bawa, semangat ya!"`, 'info');
+      return;
+    }
+    const def = ROMANCE_DIALOGS[sp];
+    this.state.spouseGiftDay = this.state.day;
+    this.state.stamina = Math.min(this.state.maxStamina, this.state.stamina + 35);
+    this.state.items[def.morningGift] = (this.state.items[def.morningGift] ?? 0) + 1;
+    this.audio.playNewDay();
+    this.cb.onToast(`Bekal Cinta dari ${NPCS[sp].name}: +35 Stamina & +1 ${def.morningGiftLabel}!`, 'success');
+    this.persistSave();
+    this.emitHud();
   }
 
   claimFestival(): void {
@@ -1068,7 +1194,7 @@ export class GameEngine {
         this.state.practiceRewardDays[kind] = this.state.day;
         this.state.gold += 15;
         this.state.totalEarnedAllTime += 15;
-        this.state.npcHearts[hostNpc] = Math.min(5, Math.round((this.state.npcHearts[hostNpc] + 0.1) * 10) / 10);
+        this.state.npcHearts[hostNpc] = Math.min(MAX_NPC_HEARTS, Math.round((this.state.npcHearts[hostNpc] + 0.1) * 10) / 10);
         rewardText = `Bonus latihan harian: +15g & +0.1♥ ${NPCS[hostNpc].name}!`;
       } else {
         rewardText = 'Mode latihan — skor terbaik tersimpan! Ikut saat hari festival untuk hadiah penuh.';
@@ -1085,7 +1211,7 @@ export class GameEngine {
 
     const boostHearts = (delta: number) => {
       NPC_ORDER.forEach((id) => {
-        this.state.npcHearts[id] = Math.min(5, Math.round((this.state.npcHearts[id] + delta) * 10) / 10);
+        this.state.npcHearts[id] = Math.min(MAX_NPC_HEARTS, Math.round((this.state.npcHearts[id] + delta) * 10) / 10);
       });
     };
 
@@ -1189,7 +1315,7 @@ export class GameEngine {
     this.state.totalEarnedAllTime += reward;
     if (bonusPearl) this.state.items.pearl += 1;
     NPC_ORDER.forEach((id) => {
-      this.state.npcHearts[id] = Math.min(5, Math.round((this.state.npcHearts[id] + (bonusPearl ? 0.8 : 0.4)) * 10) / 10);
+      this.state.npcHearts[id] = Math.min(MAX_NPC_HEARTS, Math.round((this.state.npcHearts[id] + (bonusPearl ? 0.8 : 0.4)) * 10) / 10);
     });
     this.audio.playNewDay();
     this.persistSave();
@@ -1225,7 +1351,7 @@ export class GameEngine {
     this.state.totalEarnedAllTime += reward;
     if (bonusOre > 0) this.state.items.gold_ore += bonusOre;
     NPC_ORDER.forEach((id) => {
-      this.state.npcHearts[id] = Math.min(5, Math.round((this.state.npcHearts[id] + 0.5) * 10) / 10);
+      this.state.npcHearts[id] = Math.min(MAX_NPC_HEARTS, Math.round((this.state.npcHearts[id] + 0.5) * 10) / 10);
     });
     this.audio.playNewDay();
     this.persistSave();
@@ -1246,7 +1372,7 @@ export class GameEngine {
     }
     if (wish.heartsAll) {
       NPC_ORDER.forEach((id) => {
-        this.state.npcHearts[id] = Math.min(5, Math.round((this.state.npcHearts[id] + wish.heartsAll!) * 10) / 10);
+        this.state.npcHearts[id] = Math.min(MAX_NPC_HEARTS, Math.round((this.state.npcHearts[id] + wish.heartsAll!) * 10) / 10);
       });
     }
     if (wish.items) {
@@ -1278,7 +1404,7 @@ export class GameEngine {
     }
     if (ch.hearts) {
       (Object.entries(ch.hearts) as [NpcId, number][]).forEach(([id, d]) => {
-        this.state.npcHearts[id] = Math.min(5, Math.round((this.state.npcHearts[id] + d) * 10) / 10);
+        this.state.npcHearts[id] = Math.min(MAX_NPC_HEARTS, Math.round((this.state.npcHearts[id] + d) * 10) / 10);
       });
     }
     if (ch.refillStamina) {
@@ -1581,6 +1707,10 @@ export class GameEngine {
       this.cb.onOpenHomeStation('cabinet');
       return;
     }
+    if (this.state.spouseId && pos.distanceTo(HOME_POIS.spouse) < 2.2) {
+      this.interactWithNpc(this.state.spouseId);
+      return;
+    }
   }
 
   private triggerShopInteriorAction(): void {
@@ -1743,7 +1873,7 @@ export class GameEngine {
     const npc = NPCS[npcId];
     if (this.state.npcTalkedDay[npcId] !== this.state.day) {
       this.state.npcTalkedDay[npcId] = this.state.day;
-      this.state.npcHearts[npcId] = Math.min(5, Math.round((this.state.npcHearts[npcId] + 0.2) * 10) / 10);
+      this.state.npcHearts[npcId] = Math.min(MAX_NPC_HEARTS, Math.round((this.state.npcHearts[npcId] + 0.2) * 10) / 10);
     }
 
     // Trigger unlocked NPC Heart Event automatically if player reached >= minHearts!
@@ -1761,14 +1891,28 @@ export class GameEngine {
     const isFest = getFestivalForDay(this.state.day) !== null;
     const isBirthday = NPC_BIRTHDAYS[npcId].seasonDay === getSeasonDay(this.state.day);
     const stop = getNpcScheduleTarget(npcId, this.state.timeMinutes, this.state.weather, isFest, this.state.day);
-    const useFriendLine = !isFest && !isBirthday && this.state.npcHearts[npcId] >= 3 && Math.random() < 0.45;
-    const line = isBirthday
-      ? `Hari ini ulang tahunku lho! ${stop.dialogLine}`
-      : useFriendLine
-        ? FRIEND_LINES[npcId]
-        : stop.dialogLine || npc.greetings[this.state.day % npc.greetings.length];
+    const isSpouse = this.state.spouseId === npcId;
+    const isDating = this.state.datingNpcId === npcId;
+    const rom = ROMANCE_DIALOGS[npcId];
+    const useFriendLine = !isFest && !isBirthday && !isSpouse && !isDating && this.state.npcHearts[npcId] >= 3 && Math.random() < 0.45;
+    const line = isSpouse
+      ? rom.morningLines[this.state.day % rom.morningLines.length]
+      : isBirthday
+        ? `Hari ini ulang tahunku lho! ${stop.dialogLine}`
+        : isDating && !isFest && Math.random() < 0.6
+          ? rom.datingLines[this.state.day % rom.datingLines.length]
+          : useFriendLine
+            ? FRIEND_LINES[npcId]
+            : stop.dialogLine || npc.greetings[this.state.day % npc.greetings.length];
+    const badgeLabel = isSpouse
+      ? 'Pasangan Hidup ♥'
+      : isBirthday
+        ? 'Ulang Tahun! (Hadiah 2×)'
+        : isDating
+          ? `Pacar ♥ · ${stop.activityLabel}`
+          : stop.activityLabel;
     this.audio.playClick();
-    this.cb.onOpenNpcDialog(npcId, line, isBirthday ? 'Ulang Tahun! (Hadiah 2×)' : stop.activityLabel);
+    this.cb.onOpenNpcDialog(npcId, line, badgeLabel);
     this.persistSave();
     this.emitHud();
   }
@@ -2205,6 +2349,10 @@ export class GameEngine {
         return { kind: 'kitchen', label: 'Dapur (Masak Hidangan)', shortLabel: 'Masak' };
       if (this.state.houseLevel >= 3 && pos.distanceTo(HOME_POIS.cabinet) < 2.0)
         return { kind: 'cabinet', label: 'Lemari Barang Berharga', shortLabel: 'Lemari' };
+      if (this.state.spouseId && pos.distanceTo(HOME_POIS.spouse) < 2.2) {
+        const name = NPCS[this.state.spouseId].name;
+        return { kind: 'spouse', label: `${name} · Pasangan Hidup ♥`, shortLabel: name };
+      }
       return { kind: 'none', label: '', shortLabel: 'Aksi' };
     }
 
@@ -2451,6 +2599,9 @@ export class GameEngine {
     this.world.houseLv3Group.visible = this.state.houseLevel >= 3;
     this.homeInterior.lv2Group.visible = this.state.houseLevel >= 2;
     this.homeInterior.lv3Group.visible = this.state.houseLevel >= 3;
+    NPC_ORDER.forEach((id) => {
+      this.homeInterior.spouseRigs[id].root.visible = this.state.spouseId === id;
+    });
     syncDecorationGroup(this.world.decorationGroup, this.state.decorations);
   }
 
@@ -3032,6 +3183,17 @@ export class GameEngine {
           s.scale.setScalar(sc);
           (s.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.55 * (1 - cycle));
         });
+        if (this.state.spouseId) {
+          this.homeInterior.spouseRigs[this.state.spouseId].update(
+            dt,
+            this.elapsed,
+            'festival',
+            HOME_POIS.spouse.x,
+            HOME_POIS.spouse.z,
+            0,
+            this.player.root.position
+          );
+        }
       } else if (this.zone === 'sari_interior') {
         this.sariInterior.npc.update(dt, this.elapsed, 'shop', SHOP_INTERIOR_POIS.npc.x, SHOP_INTERIOR_POIS.npc.z, 0, this.player.root.position);
       } else if (this.zone === 'budi_interior') {
@@ -3309,6 +3471,12 @@ export class GameEngine {
       fridgeItems: { ...this.state.fridgeItems },
       cabinetItems: { ...this.state.cabinetItems },
       bathedToday: this.state.bathedDay === this.state.day,
+      hasBouquet: this.state.hasBouquet,
+      hasBlueFeather: this.state.hasBlueFeather,
+      datingNpcId: this.state.datingNpcId,
+      spouseId: this.state.spouseId,
+      weddingDay: this.state.weddingDay,
+      spouseGiftToday: this.state.spouseGiftDay === this.state.day,
       animals: this.state.animals.map((a) => ({ ...a })),
       decorations: [...this.state.decorations],
       npcHearts: { ...this.state.npcHearts },
@@ -3350,6 +3518,12 @@ export class GameEngine {
         cabinetItems: { ...createEmptyItems(), ...parsed.cabinetItems },
         bathedDay: Number(parsed.bathedDay) || 0,
         tomorrowWeather: parsed.tomorrowWeather === 'rainy' ? 'rainy' : 'sunny',
+        hasBouquet: Boolean(parsed.hasBouquet),
+        hasBlueFeather: Boolean(parsed.hasBlueFeather),
+        datingNpcId: parsed.datingNpcId ?? null,
+        spouseId: parsed.spouseId ?? null,
+        weddingDay: Number(parsed.weddingDay) || 0,
+        spouseGiftDay: Number(parsed.spouseGiftDay) || 0,
         shippedToday: { ...createEmptyItems(), ...parsed.shippedToday },
         animals: Array.isArray(parsed.animals) && parsed.animals.length > 0 ? parsed.animals : createInitialAnimals(),
         decorations: Array.isArray(parsed.decorations) ? parsed.decorations : [],
@@ -3482,6 +3656,14 @@ export class GameEngine {
             this.pendingInteract = () => {
               this.audio.playClick();
               this.cb.onOpenHomeStation('cabinet');
+            };
+            return;
+          }
+          if (data.kind === 'spouse' && this.state.spouseId) {
+            this.moveTarget = new THREE.Vector3(HOME_POIS.spouse.x - 0.1, 0, HOME_POIS.spouse.z + 1.0);
+            this.pendingRadius = 1.4;
+            this.pendingInteract = () => {
+              if (this.state.spouseId) this.interactWithNpc(this.state.spouseId);
             };
             return;
           }

@@ -17,6 +17,7 @@ const engine = new GameEngine(canvas, {
   onOpenFestival: (overrideKind, isPractice) => hud?.openFestival(overrideKind, isPractice),
   onOpenHeartEvent: (ev) => hud?.openHeartEvent(ev),
   onOpenHomeStation: (station) => hud?.openHomeStation(station),
+  onOpenWedding: (npcId, vows) => hud?.openWedding(npcId, vows),
   onDaySummary: (summary) => hud?.openDaySummary(summary),
 });
 
