@@ -33,6 +33,8 @@ export const UI_ICONS = {
   chicken: wrap(`<ellipse cx="12" cy="14" rx="5.5" ry="5" fill="#fff8ec" stroke="#8c7a62"/><circle cx="15" cy="9" r="3" fill="#fff8ec" stroke="#8c7a62"/><path d="M18 9l3 1-3 1" fill="#ffb703" stroke="#b37f00"/><path d="M14 5l1-2 1 2" stroke="#ef476f" stroke-width="2.2"/>`),
   cow: wrap(`<rect x="5" y="10" width="14" height="8" rx="3" fill="#fff5e4" stroke="#6f4e37"/><path d="M8 10v8M13 10l3 4" stroke="#6f4e37" stroke-width="2.4"/><rect x="14" y="6" width="6" height="5" rx="2" fill="#f4a5a5" stroke="#8c5454"/>`),
   decor: wrap(`<path d="M12 3l2.2 4.8L19 10l-4.8 2.2L12 17l-2.2-4.8L5 10l4.8-2.2L12 3z" fill="#ffe175" stroke="#b8841c"/>`),
+  town: wrap(`<path d="M3 20h18M5 20V10l4-3 4 3v10M13 20v-7l3-2 3 2v7" fill="#ffe7bd" stroke="#8a5a32"/><rect x="7" y="13" width="3" height="3" fill="#63c5db" stroke="#2c6f80"/>`),
+  cafe: wrap(`<path d="M5 9h10v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V9z" fill="#ffd9a8" stroke="#9e5c24"/><path d="M15 10h2a2 2 0 0 1 0 4h-2" stroke="#9e5c24"/><path d="M8 5c0 1 1 1 1 2M12 5c0 1 1 1 1 2" stroke="#c97a3a"/>`),
 };
 
 export const ITEM_ICONS: Record<ItemId, string> = {

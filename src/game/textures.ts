@@ -27,6 +27,7 @@ export interface TextureBundle {
   wood: THREE.CanvasTexture;
   roof: THREE.CanvasTexture;
   awning: THREE.CanvasTexture;
+  cobble: THREE.CanvasTexture;
   shadowBlob: THREE.CanvasTexture;
 }
 
@@ -177,7 +178,27 @@ export function createTextures(): TextureBundle {
   }
   const awning = finalizeTexture(ac, 1, 1);
 
-  // 9. Soft contact shadow blob
+  // 9. Warm coastal cobblestone plaza
+  const [cc, c] = makeCanvas(256);
+  c.fillStyle = '#d7ccb8';
+  c.fillRect(0, 0, 256, 256);
+  for (let row = 0; row < 8; row++) {
+    const y = row * 32;
+    const off = row % 2 === 0 ? 0 : 20;
+    for (let x = -20; x < 280; x += 40) {
+      const shade = (row * 7 + Math.floor(x / 40) * 13) % 3;
+      c.fillStyle = shade === 0 ? '#ebe2d0' : shade === 1 ? '#e2d7c2' : '#d4c6ae';
+      c.beginPath();
+      c.roundRect(x + off + 2, y + 2, 36, 28, 7);
+      c.fill();
+      c.strokeStyle = 'rgba(130, 114, 92, 0.25)';
+      c.lineWidth = 1.5;
+      c.stroke();
+    }
+  }
+  const cobble = finalizeTexture(cc, 4, 4);
+
+  // 10. Soft contact shadow blob
   const [bc, b] = makeCanvas(128);
   const grad = b.createRadialGradient(64, 64, 8, 64, 64, 58);
   grad.addColorStop(0, 'rgba(20, 40, 28, 0.36)');
@@ -197,6 +218,7 @@ export function createTextures(): TextureBundle {
     wood,
     roof,
     awning,
+    cobble,
     shadowBlob,
   };
 }

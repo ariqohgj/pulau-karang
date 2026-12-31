@@ -12,6 +12,7 @@ const engine = new GameEngine(canvas, {
   onToast: (message, kind) => hud?.showToast(message, kind),
   onOpenShop: (tab) => hud?.openShop(tab),
   onOpenNpcDialog: (npcId, text) => hud?.openNpcDialog(npcId, text),
+  onOpenCafe: () => hud?.openCafe(),
   onDaySummary: (summary) => hud?.openDaySummary(summary),
 });
 

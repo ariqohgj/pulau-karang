@@ -97,6 +97,13 @@
 
         <!-- Zone & Festival Floating Shortcut Pill -->
         <div id="zone-bar" class="zone-bar">
+          <button id="btn-zone-town" class="zone-chip zone-exit" type="button" title="Pergi ke Kota Karang">
+            <span id="town-chip-icon" class="icon-slot icon-xs"></span>
+            <span>Kota Karang</span>
+          </button>
+          <button id="btn-zone-exit" class="zone-chip zone-exit hidden" type="button">
+            <span id="exit-chip-label">← Kebun</span>
+          </button>
           <button id="btn-zone-mine" class="zone-chip" type="button" title="Masuk Gua Tambang">
             <span id="mine-chip-icon" class="icon-slot icon-xs"></span>
             <span>Tambang</span>
@@ -105,8 +112,9 @@
             <span id="reef-chip-icon" class="icon-slot icon-xs"></span>
             <span id="reef-chip-label">Selam 0%</span>
           </button>
-          <button id="btn-zone-exit" class="zone-chip zone-exit hidden" type="button">
-            <span id="exit-chip-label">← Pulau</span>
+          <button id="btn-zone-cafe" class="zone-chip hidden" type="button" title="Kafe Kelapa">
+            <span id="cafe-chip-icon" class="icon-slot icon-xs"></span>
+            <span>Kafe</span>
           </button>
           <button id="btn-festival" class="zone-chip festival-chip hidden" type="button">
             <span id="fest-chip-icon" class="icon-slot icon-xs"></span>
@@ -189,6 +197,22 @@
             <h3 id="dialog-name">Sari</h3>
             <p id="dialog-text"></p>
             <div class="dialog-actions" id="dialog-actions"></div>
+          </div>
+        </section>
+
+        <!-- Kafe Kelapa Modal -->
+        <section id="cafe-modal" class="modal-card hidden" role="dialog" aria-modal="true" aria-labelledby="cafe-title">
+          <div class="modal-header">
+            <div>
+              <h2 id="cafe-title">Kafe Kelapa (Raka)</h2>
+              <p class="modal-subtitle">Minuman &amp; hidangan hangat pemulih stamina</p>
+            </div>
+            <button id="btn-close-cafe" class="btn-close" type="button" aria-label="Tutup">×</button>
+          </div>
+          <div id="cafe-content" class="modal-body"></div>
+          <div class="modal-footer">
+            <span class="footer-gold">Emas: <strong id="cafe-gold">200g</strong></span>
+            <span id="cafe-stamina" class="footer-note">Stamina: 100/100</span>
           </div>
         </section>
 

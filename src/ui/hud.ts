@@ -1,5 +1,6 @@
 import {
   ANIMAL_DEFS,
+  CAFE_ITEMS,
   CROPS,
   CROP_ORDER,
   DECORATIONS,
@@ -41,8 +42,10 @@ export class HudController {
   private fishingText = document.getElementById('fishing-text')!;
   private fishingProgress = document.getElementById('fishing-progress') as HTMLDivElement;
 
+  private btnZoneTown = document.getElementById('btn-zone-town')!;
   private btnZoneMine = document.getElementById('btn-zone-mine')!;
   private btnZoneReef = document.getElementById('btn-zone-reef')!;
+  private btnZoneCafe = document.getElementById('btn-zone-cafe')!;
   private btnZoneExit = document.getElementById('btn-zone-exit')!;
   private reefChipLabel = document.getElementById('reef-chip-label')!;
   private exitChipLabel = document.getElementById('exit-chip-label')!;
@@ -61,6 +64,10 @@ export class HudController {
   private shopGold = document.getElementById('shop-gold')!;
   private bagModal = document.getElementById('bag-modal')!;
   private bagContent = document.getElementById('bag-content')!;
+  private cafeModal = document.getElementById('cafe-modal')!;
+  private cafeContent = document.getElementById('cafe-content')!;
+  private cafeGold = document.getElementById('cafe-gold')!;
+  private cafeStamina = document.getElementById('cafe-stamina')!;
   private dialogModal = document.getElementById('dialog-modal')!;
   private dialogAvatar = document.getElementById('dialog-avatar')!;
   private dialogName = document.getElementById('dialog-name')!;
@@ -102,8 +109,10 @@ export class HudController {
     document.getElementById('audio-btn-icon')!.innerHTML = UI_ICONS.soundOn;
     document.getElementById('camera-btn-icon')!.innerHTML = UI_ICONS.camera;
     document.getElementById('sleep-btn-icon')!.innerHTML = UI_ICONS.sleep;
+    document.getElementById('town-chip-icon')!.innerHTML = UI_ICONS.town;
     document.getElementById('mine-chip-icon')!.innerHTML = UI_ICONS.mine;
     document.getElementById('reef-chip-icon')!.innerHTML = UI_ICONS.reef;
+    document.getElementById('cafe-chip-icon')!.innerHTML = UI_ICONS.cafe;
     document.getElementById('fest-chip-icon')!.innerHTML = UI_ICONS.festival;
     this.actionFabIcon.innerHTML = UI_ICONS.action;
   }
@@ -142,9 +151,14 @@ export class HudController {
       this.engine.startGame(false);
     });
 
+    this.btnZoneTown.addEventListener('click', () => this.engine.enterZone('town'));
     this.btnZoneMine.addEventListener('click', () => this.engine.enterZone('mine'));
     this.btnZoneReef.addEventListener('click', () => this.engine.enterZone('reef'));
-    this.btnZoneExit.addEventListener('click', () => this.engine.enterZone('island'));
+    this.btnZoneCafe.addEventListener('click', () => this.openCafe());
+    this.btnZoneExit.addEventListener('click', () => {
+      if (this.latest?.zone === 'mine' || this.latest?.zone === 'reef') this.engine.enterZone('town');
+      else this.engine.enterZone('island');
+    });
     this.btnFestival.addEventListener('click', () => this.engine.claimFestival());
 
     document.getElementById('btn-bag')!.addEventListener('click', () => this.openBag());
@@ -156,6 +170,7 @@ export class HudController {
 
     document.getElementById('btn-close-shop')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-close-bag')!.addEventListener('click', () => this.closeModals());
+    document.getElementById('btn-close-cafe')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-next-day')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-reset-save')!.addEventListener('click', () => {
       this.closeModals();
@@ -240,23 +255,36 @@ export class HudController {
 
     // Zone bar
     if (snapshot.zone === 'island') {
+      this.btnZoneTown.classList.remove('hidden');
+      this.btnZoneExit.classList.add('hidden');
+      this.btnZoneMine.classList.add('hidden');
+      this.btnZoneReef.classList.add('hidden');
+      this.btnZoneCafe.classList.add('hidden');
+    } else if (snapshot.zone === 'town') {
+      this.btnZoneTown.classList.add('hidden');
+      this.btnZoneExit.classList.remove('hidden');
+      this.exitChipLabel.textContent = '← Kebun';
       this.btnZoneMine.classList.remove('hidden');
       this.btnZoneReef.classList.remove('hidden');
-      this.btnZoneExit.classList.add('hidden');
+      this.btnZoneCafe.classList.remove('hidden');
       this.reefChipLabel.textContent = `Selam ${snapshot.reefHealthPct}%`;
     } else if (snapshot.zone === 'mine') {
+      this.btnZoneTown.classList.add('hidden');
       this.btnZoneMine.classList.add('hidden');
       this.btnZoneReef.classList.add('hidden');
+      this.btnZoneCafe.classList.add('hidden');
       this.btnZoneExit.classList.remove('hidden');
-      this.exitChipLabel.textContent = `← Pulau (Gua Lt.${snapshot.mineFloor})`;
+      this.exitChipLabel.textContent = `← Kota (Gua Lt.${snapshot.mineFloor})`;
     } else {
+      this.btnZoneTown.classList.add('hidden');
       this.btnZoneMine.classList.add('hidden');
       this.btnZoneReef.classList.add('hidden');
+      this.btnZoneCafe.classList.add('hidden');
       this.btnZoneExit.classList.remove('hidden');
-      this.exitChipLabel.textContent = `← Pulau (Karang ${snapshot.reefHealthPct}%)`;
+      this.exitChipLabel.textContent = `← Kota (Karang ${snapshot.reefHealthPct}%)`;
     }
 
-    if (snapshot.currentFestival && !snapshot.festivalClaimed && snapshot.zone === 'island') {
+    if (snapshot.currentFestival && !snapshot.festivalClaimed && (snapshot.zone === 'island' || snapshot.zone === 'town')) {
       this.btnFestival.classList.remove('hidden');
       this.festChipLabel.textContent = `${snapshot.currentFestival.name}!`;
     } else {
@@ -666,6 +694,8 @@ export class HudController {
     } else if (npcId === 'budi') {
       actionBtns.push(`<button type="button" class="btn-primary" id="dlg-ani">Beli Ternak</button>`);
       actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-mine">Masuk Tambang</button>`);
+    } else if (npcId === 'raka') {
+      actionBtns.push(`<button type="button" class="btn-primary" id="dlg-cafe">Menu Kafe Kelapa</button>`);
     } else {
       actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-reef">Menyelam Karang</button>`);
     }
@@ -682,6 +712,7 @@ export class HudController {
     document.getElementById('dlg-sell')?.addEventListener('click', () => this.openShop('sell'));
     document.getElementById('dlg-upg')?.addEventListener('click', () => this.openShop('upgrade'));
     document.getElementById('dlg-ani')?.addEventListener('click', () => this.openShop('animals'));
+    document.getElementById('dlg-cafe')?.addEventListener('click', () => this.openCafe());
     document.getElementById('dlg-mine')?.addEventListener('click', () => {
       this.closeModals();
       this.engine.enterZone('mine');
@@ -691,6 +722,35 @@ export class HudController {
       this.engine.enterZone('reef');
     });
     document.getElementById('dlg-close')!.addEventListener('click', () => this.closeModals());
+  }
+
+  openCafe(): void {
+    if (!this.latest) return;
+    this.closeAllInnerModals();
+    this.modalBackdrop.classList.remove('hidden');
+    this.cafeModal.classList.remove('hidden');
+    this.engine.setPaused(true);
+
+    this.cafeGold.textContent = `${this.latest.gold}g`;
+    this.cafeStamina.textContent = `Stamina: ${Math.round(this.latest.stamina)}/${this.latest.maxStamina}`;
+    this.cafeContent.innerHTML = CAFE_ITEMS.map(
+      (item) => `<div class="shop-row">
+        <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.cafe}</span></div>
+        <div class="shop-row-info">
+          <strong>${item.name}</strong>
+          <span>${item.description}</span>
+        </div>
+        <div class="shop-row-actions">
+          <button type="button" class="btn-primary" data-cafe="${item.id}">${item.price}g</button>
+        </div>
+      </div>`
+    ).join('');
+    this.cafeContent.querySelectorAll('[data-cafe]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.engine.buyCafeItem((btn as HTMLButtonElement).dataset.cafe!);
+        window.setTimeout(() => this.openCafe(), 80);
+      });
+    });
   }
 
   openDaySummary(summary: DailySummary): void {
@@ -732,6 +792,7 @@ export class HudController {
   private closeAllInnerModals(): void {
     this.shopModal.classList.add('hidden');
     this.bagModal.classList.add('hidden');
+    this.cafeModal.classList.add('hidden');
     this.dialogModal.classList.add('hidden');
     this.summaryModal.classList.add('hidden');
   }

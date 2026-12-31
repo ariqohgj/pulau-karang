@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   ANIMAL_DEFS,
+  CAFE_ITEMS,
   CROPS,
   CROP_ORDER,
   DECORATIONS,
@@ -29,6 +30,7 @@ import { createAnimalRig, type AnimalRig } from './animals';
 import { CozyAudio } from './audio';
 import { createFarmerCharacter, type CharacterRig } from './character';
 import { createTextures, type TextureBundle } from './textures';
+import { TOWN_POIS, buildTownZone, type TownZoneRefs } from './town';
 import type {
   AnimalKind,
   ContextPrompt,
@@ -85,6 +87,7 @@ export interface EngineCallbacks {
   onToast: (message: string, kind?: 'info' | 'success' | 'warn') => void;
   onOpenShop: (initialTab?: 'buy' | 'sell' | 'upgrade' | 'animals' | 'decor') => void;
   onOpenNpcDialog: (npcId: NpcId, text: string) => void;
+  onOpenCafe: () => void;
   onDaySummary: (summary: DailySummary) => void;
 }
 
@@ -98,6 +101,7 @@ export class GameEngine {
   private renderer: THREE.WebGLRenderer;
   private textures: TextureBundle;
   private world: WorldRefs;
+  private townZone: TownZoneRefs;
   private mineZone: MineZoneRefs;
   private reefZone: ReefZoneRefs;
   private player: CharacterRig;
@@ -187,6 +191,8 @@ export class GameEngine {
 
     this.textures = createTextures();
     this.world = buildIslandWorld(this.scene, this.textures, this.state.plots);
+    this.townZone = buildTownZone(this.textures);
+    this.scene.add(this.townZone.group);
     this.mineZone = buildMineZone();
     this.scene.add(this.mineZone.group);
     this.reefZone = buildReefZone();
@@ -344,9 +350,10 @@ export class GameEngine {
     return enabled;
   }
 
-  // ---- Zone Switching (Island <-> Mine Cave <-> Coral Reef) ----
+  // ---- Zone Switching (Farm <-> Kota Karang <-> Mine Cave <-> Coral Reef) ----
   enterZone(target: ZoneId): void {
     if (this.transitioning || this.zone === target) return;
+    const origin = this.zone;
     this.transitioning = true;
     this.paused = true;
     this.cancelFishing();
@@ -360,7 +367,19 @@ export class GameEngine {
     window.setTimeout(() => {
       this.zone = target;
       this.applyZoneVisibility();
-      if (target === 'mine') {
+      if (target === 'town') {
+        if (origin === 'mine') {
+          this.player.root.position.set(0, 0, -5.6);
+          this.player.root.rotation.y = 0;
+        } else if (origin === 'reef') {
+          this.player.root.position.set(-7.0, 0, 7.6);
+          this.player.root.rotation.y = Math.PI;
+        } else {
+          this.player.root.position.set(-10.2, 0, 1.0);
+          this.player.root.rotation.y = Math.PI / 2;
+        }
+        this.cb.onToast('Selamat datang di Kota Karang! Kunjungi toko, kafe, tambang & balai selam.', 'info');
+      } else if (target === 'mine') {
         this.mineNodes = buildMineNodesForFloor(this.state.mineFloor);
         this.syncMineNodes();
         this.player.root.position.set(0, 0, 4.2);
@@ -373,24 +392,47 @@ export class GameEngine {
         this.player.root.rotation.y = Math.PI;
         this.cb.onToast('Menyelam di Terumbu Karang! Bersihkan sampah & kumpulkan mutiara.', 'info');
       } else {
-        this.player.root.position.set(0, 0, 10.6);
-        this.player.root.rotation.y = Math.PI;
+        if (origin === 'town') {
+          this.player.root.position.set(11.4, 0, 1.0);
+          this.player.root.rotation.y = -Math.PI / 2;
+        } else {
+          this.player.root.position.set(0, 0, -3.6);
+          this.player.root.rotation.y = 0;
+        }
       }
       this.updateAtmosphere();
       this.emitHud();
       if (veil) veil.classList.remove('active');
       this.paused = false;
       this.transitioning = false;
-    }, 380);
+    }, 360);
   }
 
   private applyZoneVisibility(): void {
     this.world.islandGroup.visible = this.zone === 'island';
+    this.townZone.group.visible = this.zone === 'town';
     this.mineZone.group.visible = this.zone === 'mine';
     this.reefZone.group.visible = this.zone === 'reef';
     if (this.zone !== 'island') {
       this.reticle.visible = false;
     }
+  }
+
+  buyCafeItem(cafeItemId: string): boolean {
+    const item = CAFE_ITEMS.find((x) => x.id === cafeItemId);
+    if (!item) return false;
+    if (this.state.gold < item.price) {
+      this.audio.playError();
+      this.cb.onToast(`Emas belum cukup untuk ${item.name} (${item.price}g).`, 'warn');
+      return false;
+    }
+    this.state.gold -= item.price;
+    this.state.stamina = Math.min(this.state.maxStamina, this.state.stamina + item.stamina);
+    this.audio.playHarvest();
+    this.persistSave();
+    this.cb.onToast(`Segar! Menikmati ${item.name} (+${item.stamina} Stamina).`, 'success');
+    this.emitHud();
+    return true;
   }
 
   private descendMineFloor(): void {
@@ -660,6 +702,10 @@ export class GameEngine {
     this.audio.unlock();
     if (!this.started || this.paused || this.transitioning) return;
 
+    if (this.zone === 'town') {
+      this.triggerTownAction();
+      return;
+    }
     if (this.zone === 'mine') {
       this.triggerMineAction();
       return;
@@ -695,29 +741,13 @@ export class GameEngine {
       return;
     }
 
-    // NPCs & POIs
+    // Farm POIs
+    if (pos.distanceTo(POIS.eastBridge) < 2.8) {
+      this.enterZone('town');
+      return;
+    }
     if (pos.distanceTo(POIS.feedTrough) < 2.2) {
       this.feedAllAnimals();
-      return;
-    }
-    if (pos.distanceTo(POIS.mineEntrance) < 3.0) {
-      this.enterZone('mine');
-      return;
-    }
-    if (pos.distanceTo(POIS.diveBuoy) < 2.9) {
-      this.enterZone('reef');
-      return;
-    }
-    if (pos.distanceTo(POIS.sariNpc) < 2.4 || pos.distanceTo(POIS.shopStall) < 2.7) {
-      this.interactWithNpc('sari');
-      return;
-    }
-    if (pos.distanceTo(POIS.budiNpc) < 2.4) {
-      this.interactWithNpc('budi');
-      return;
-    }
-    if (pos.distanceTo(POIS.mayaNpc) < 2.4) {
-      this.interactWithNpc('maya');
       return;
     }
     if (pos.distanceTo(POIS.shippingBin) < 2.3) {
@@ -751,10 +781,43 @@ export class GameEngine {
     }
   }
 
+  private triggerTownAction(): void {
+    const pos = this.player.root.position;
+    if (pos.distanceTo(TOWN_POIS.westBridge) < 3.0) {
+      this.enterZone('island');
+      return;
+    }
+    if (pos.distanceTo(TOWN_POIS.mineEntrance) < 3.2) {
+      this.enterZone('mine');
+      return;
+    }
+    if (pos.distanceTo(TOWN_POIS.diveBuoy) < 3.2) {
+      this.enterZone('reef');
+      return;
+    }
+    if (pos.distanceTo(TOWN_POIS.sariNpc) < 2.6 || pos.distanceTo(TOWN_POIS.sariShop) < 3.0) {
+      this.interactWithNpc('sari');
+      return;
+    }
+    if (pos.distanceTo(TOWN_POIS.budiNpc) < 2.6 || pos.distanceTo(TOWN_POIS.budiShop) < 3.0) {
+      this.interactWithNpc('budi');
+      return;
+    }
+    if (pos.distanceTo(TOWN_POIS.rakaNpc) < 2.5 || pos.distanceTo(TOWN_POIS.cafe) < 2.9) {
+      this.interactWithNpc('raka');
+      return;
+    }
+    if (pos.distanceTo(TOWN_POIS.mayaNpc) < 2.6) {
+      this.interactWithNpc('maya');
+      return;
+    }
+    this.player.triggerSwing();
+  }
+
   private triggerMineAction(): void {
     const pos = this.player.root.position;
     if (pos.distanceTo(MINE_POIS.exitLadder) < 2.4) {
-      this.enterZone('island');
+      this.enterZone('town');
       return;
     }
     if (pos.distanceTo(MINE_POIS.downLadder) < 2.4) {
@@ -772,7 +835,7 @@ export class GameEngine {
   private triggerReefAction(): void {
     const pos = this.player.root.position;
     if (pos.distanceTo(REEF_POIS.surfaceBuoy) < 2.6) {
-      this.enterZone('island');
+      this.enterZone('town');
       return;
     }
     const near = this.findNearestReefNode(2.4);
@@ -1294,8 +1357,23 @@ export class GameEngine {
 
   private getContextPrompt(): ContextPrompt {
     const pos = this.player.root.position;
+    if (this.zone === 'town') {
+      if (pos.distanceTo(TOWN_POIS.westBridge) < 3.0) return { kind: 'town_exit', label: '← Kembali ke Kebun', shortLabel: 'Kebun' };
+      if (pos.distanceTo(TOWN_POIS.mineEntrance) < 3.2) return { kind: 'mine_enter', label: 'Masuk Gua Tambang Karang', shortLabel: 'Tambang' };
+      if (pos.distanceTo(TOWN_POIS.diveBuoy) < 3.2) return { kind: 'reef_enter', label: 'Menyelam ke Terumbu Karang', shortLabel: 'Selam' };
+      if (pos.distanceTo(TOWN_POIS.sariNpc) < 2.6 || pos.distanceTo(TOWN_POIS.sariShop) < 3.0)
+        return { kind: 'shop', label: 'Toko Bibit Sari', shortLabel: 'Toko' };
+      if (pos.distanceTo(TOWN_POIS.budiNpc) < 2.6 || pos.distanceTo(TOWN_POIS.budiShop) < 3.0)
+        return { kind: 'npc', label: 'Bengkel & Ternak Budi', shortLabel: 'Budi' };
+      if (pos.distanceTo(TOWN_POIS.rakaNpc) < 2.5 || pos.distanceTo(TOWN_POIS.cafe) < 2.9)
+        return { kind: 'cafe', label: 'Kafe Kelapa · Isi Stamina', shortLabel: 'Kafe' };
+      if (pos.distanceTo(TOWN_POIS.mayaNpc) < 2.6)
+        return { kind: 'npc', label: 'Balai Selam Maya', shortLabel: 'Maya' };
+      return { kind: 'tool', label: '', shortLabel: 'Aksi' };
+    }
+
     if (this.zone === 'mine') {
-      if (pos.distanceTo(MINE_POIS.exitLadder) < 2.4) return { kind: 'mine_exit', label: 'Kembali ke Pulau', shortLabel: 'Keluar' };
+      if (pos.distanceTo(MINE_POIS.exitLadder) < 2.4) return { kind: 'mine_exit', label: 'Kembali ke Kota Karang', shortLabel: 'Keluar' };
       if (pos.distanceTo(MINE_POIS.downLadder) < 2.4)
         return { kind: 'mine_down', label: `Turun ke Lantai ${Math.min(5, this.state.mineFloor + 1)}`, shortLabel: 'Turun' };
       const node = this.findNearestMineNode(2.4);
@@ -1308,7 +1386,7 @@ export class GameEngine {
     }
 
     if (this.zone === 'reef') {
-      if (pos.distanceTo(REEF_POIS.surfaceBuoy) < 2.6) return { kind: 'reef_exit', label: 'Naik ke Dermaga', shortLabel: 'Naik' };
+      if (pos.distanceTo(REEF_POIS.surfaceBuoy) < 2.6) return { kind: 'reef_exit', label: 'Naik ke Kota Karang', shortLabel: 'Naik' };
       const rn = this.findNearestReefNode(2.4);
       if (rn) {
         const node = this.reefNodes.find((x) => x.id === rn.id)!;
@@ -1342,13 +1420,8 @@ export class GameEngine {
       };
     }
 
+    if (pos.distanceTo(POIS.eastBridge) < 2.8) return { kind: 'town_enter', label: 'Menyeberang ke Kota Karang →', shortLabel: 'Kota' };
     if (pos.distanceTo(POIS.feedTrough) < 2.2) return { kind: 'feed_trough', label: 'Isi Pakan Ternak', shortLabel: 'Pakan' };
-    if (pos.distanceTo(POIS.mineEntrance) < 3.0) return { kind: 'mine_enter', label: 'Masuk Gua Tambang Karang', shortLabel: 'Tambang' };
-    if (pos.distanceTo(POIS.diveBuoy) < 2.9) return { kind: 'reef_enter', label: 'Menyelam ke Terumbu Karang', shortLabel: 'Selam' };
-    if (pos.distanceTo(POIS.sariNpc) < 2.4 || pos.distanceTo(POIS.shopStall) < 2.7)
-      return { kind: 'shop', label: 'Bicara dengan Sari · Toko', shortLabel: 'Toko' };
-    if (pos.distanceTo(POIS.budiNpc) < 2.4) return { kind: 'npc', label: 'Bicara dengan Budi (Peternak)', shortLabel: 'Budi' };
-    if (pos.distanceTo(POIS.mayaNpc) < 2.4) return { kind: 'npc', label: 'Bicara dengan Maya (Penyelam)', shortLabel: 'Maya' };
     if (pos.distanceTo(POIS.shippingBin) < 2.3) return { kind: 'ship', label: 'Masukkan hasil ke Kotak Kirim', shortLabel: 'Kirim' };
     if (pos.distanceTo(POIS.well) < 2.4) return { kind: 'refill', label: `Isi Ulang Penyiram (${this.state.waterLevel}/${this.state.waterMax})`, shortLabel: 'Isi Air' };
     if (pos.distanceTo(POIS.houseDoor) < 2.6) return { kind: 'sleep', label: 'Tidur & Ganti Hari', shortLabel: 'Tidur' };
@@ -1457,7 +1530,9 @@ export class GameEngine {
   }
 
   private syncFestivalVisuals(): void {
-    this.world.festivalGroup.visible = getFestivalForDay(this.state.day) !== null;
+    const isFest = getFestivalForDay(this.state.day) !== null;
+    this.world.festivalGroup.visible = isFest;
+    this.townZone.festivalGroup.visible = isFest;
   }
 
   private spawnBurst(x: number, y: number, z: number, colorHex: number, count = 10, speed = 3.5): void {
@@ -1555,11 +1630,27 @@ export class GameEngine {
 
     for (const light of this.world.lanternLights) light.intensity = lanternInt;
     for (const bulb of this.world.lanternBulbs) bulb.emissiveIntensity = Math.min(1.6, lanternInt * 0.75 + 0.15);
+    for (const light of this.townZone.lampLights) light.intensity = lanternInt;
+    for (const bulb of this.townZone.lampBulbs) bulb.emissiveIntensity = Math.min(1.6, lanternInt * 0.75 + 0.15);
     (this.world.fireflies.material as THREE.PointsMaterial).opacity = fireflyOpacity;
-    this.rainPoints.visible = rainy;
+    this.rainPoints.visible = rainy && this.zone === 'island';
   }
 
   private clampToBounds(pos: THREE.Vector3): void {
+    if (this.zone === 'town') {
+      // Allow walking onto town dive pier
+      if (Math.abs(pos.x - -7.0) < 1.1 && pos.z > 7.2 && pos.z < 11.2) return;
+      pos.x = THREE.MathUtils.clamp(pos.x, -13.0, 12.6);
+      pos.z = THREE.MathUtils.clamp(pos.z, -7.8, 7.8);
+      // Avoid clipping through center fountain
+      const df = Math.hypot(pos.x - TOWN_POIS.fountain.x, pos.z - TOWN_POIS.fountain.z);
+      if (df < 2.2) {
+        const a = Math.atan2(pos.z - TOWN_POIS.fountain.z, pos.x - TOWN_POIS.fountain.x);
+        pos.x = TOWN_POIS.fountain.x + Math.cos(a) * 2.2;
+        pos.z = TOWN_POIS.fountain.z + Math.sin(a) * 2.2;
+      }
+      return;
+    }
     if (this.zone === 'mine') {
       const r = Math.hypot(pos.x, pos.z);
       if (r > 6.7) {
@@ -1584,8 +1675,10 @@ export class GameEngine {
       pos.z = Math.min(15.6, pos.z);
       return;
     }
-    // Dive buoy reach
-    if (pos.distanceTo(POIS.diveBuoy) < 2.2) return;
+    // East bridge walk toward Kota Karang
+    if (Math.abs(pos.z - 1.0) < 1.4 && pos.x > 11.0 && pos.x < 15.2) {
+      return;
+    }
 
     const rx = 14.5;
     const rz = 12.6;
@@ -1602,12 +1695,6 @@ export class GameEngine {
       pos.x = POIS.well.x + Math.cos(a) * 1.45;
       pos.z = POIS.well.z + Math.sin(a) * 1.45;
     }
-    const ds = Math.hypot(pos.x - POIS.shopStall.x, pos.z - POIS.shopStall.z);
-    if (ds < 1.75) {
-      const a = Math.atan2(pos.z - POIS.shopStall.z, pos.x - POIS.shopStall.x);
-      pos.x = POIS.shopStall.x + Math.cos(a) * 1.75;
-      pos.z = POIS.shopStall.z + Math.sin(a) * 1.75;
-    }
   }
 
   private loop = (now: number): void => {
@@ -1621,7 +1708,6 @@ export class GameEngine {
       this.textures.water.offset.y += dt * 0.022;
       this.world.foamRing.scale.setScalar(1 + Math.sin(this.elapsed * 1.4) * 0.018);
       this.world.boat.position.y = -0.68 + Math.sin(this.elapsed * 1.6) * 0.09;
-      this.world.diveBuoy.position.y = -0.58 + Math.sin(this.elapsed * 2.1 + 1) * 0.08;
       this.world.palms.forEach((palm, i) => {
         palm.rotation.z = Math.sin(this.elapsed * 1.1 + i * 0.9) * 0.03;
       });
@@ -1659,9 +1745,6 @@ export class GameEngine {
       this.world.festivalLanterns.forEach((l, i) => {
         l.position.y = -0.68 + Math.sin(this.elapsed * 1.5 + i) * 0.1;
       });
-      this.world.sari.update(this.elapsed);
-      this.world.budi.update(this.elapsed);
-      this.world.maya.update(this.elapsed);
       this.state.animals.forEach((a) => {
         const rig = this.animalRigs.get(a.id);
         if (rig) rig.update(this.elapsed, a.produceReady);
@@ -1682,6 +1765,22 @@ export class GameEngine {
         }
         attr.needsUpdate = true;
       }
+    } else if (this.zone === 'town') {
+      this.textures.water.offset.x += dt * 0.032;
+      this.townZone.sari.update(this.elapsed);
+      this.townZone.budi.update(this.elapsed);
+      this.townZone.maya.update(this.elapsed);
+      this.townZone.raka.update(this.elapsed);
+      this.townZone.diveBuoy.position.y = -0.58 + Math.sin(this.elapsed * 2.1) * 0.08;
+      this.townZone.palms.forEach((p, i) => {
+        p.rotation.z = Math.sin(this.elapsed * 1.1 + i * 0.9) * 0.03;
+      });
+      this.townZone.fountainDrops.forEach((d, i) => {
+        const t = (this.elapsed * 1.15 + i / this.townZone.fountainDrops.length) % 1;
+        const a = (i / this.townZone.fountainDrops.length) * Math.PI * 2;
+        const rad = t * 1.15;
+        d.position.set(Math.cos(a) * rad, 1.38 + Math.sin(t * Math.PI) * 0.72 - t * 0.95, Math.sin(a) * rad);
+      });
     } else if (this.zone === 'mine') {
       this.mineZone.torches.forEach((t, i) => {
         t.intensity = 1.9 + Math.sin(this.elapsed * 8 + i * 2) * 0.35;
@@ -1741,7 +1840,7 @@ export class GameEngine {
 
       this.cameraYaw = THREE.MathUtils.lerp(this.cameraYaw, this.targetCameraYaw, Math.min(1, dt * 5));
       const target = this.player.root.position;
-      const dist = this.zone === 'island' ? this.cameraDistance : 13.0;
+      const dist = this.zone === 'island' ? this.cameraDistance : this.zone === 'town' ? 17.5 : 13.0;
       const offsetX = Math.sin(this.cameraYaw) * dist;
       const offsetZ = Math.cos(this.cameraYaw) * dist * 0.85;
       const desiredCam = new THREE.Vector3(target.x + offsetX * 0.55, dist * 0.78, target.z + offsetZ);
@@ -1979,7 +2078,13 @@ export class GameEngine {
       this.raycaster.setFromCamera(this.pointerNdc, this.camera);
 
       const targetRoot =
-        this.zone === 'mine' ? this.mineZone.group : this.zone === 'reef' ? this.reefZone.group : this.world.islandGroup;
+        this.zone === 'town'
+          ? this.townZone.group
+          : this.zone === 'mine'
+            ? this.mineZone.group
+            : this.zone === 'reef'
+              ? this.reefZone.group
+              : this.world.islandGroup;
       const hits = this.raycaster.intersectObjects(targetRoot.children, true);
       const interactive = hits.find((h) => h.object.userData && h.object.userData.kind);
 
@@ -1994,10 +2099,44 @@ export class GameEngine {
           nodeId?: string;
         };
 
+        if (this.zone === 'town') {
+          if (data.kind === 'town_exit') {
+            this.moveTarget = TOWN_POIS.westBridge.clone();
+            this.pendingInteract = () => this.enterZone('island');
+            return;
+          }
+          if (data.kind === 'mine_enter') {
+            this.moveTarget = new THREE.Vector3(TOWN_POIS.mineEntrance.x, 0, TOWN_POIS.mineEntrance.z + 2.6);
+            this.pendingInteract = () => this.enterZone('mine');
+            return;
+          }
+          if (data.kind === 'reef_enter') {
+            this.moveTarget = new THREE.Vector3(TOWN_POIS.diveBuoy.x, 0, TOWN_POIS.diveBuoy.z - 1.4);
+            this.pendingInteract = () => this.enterZone('reef');
+            return;
+          }
+          if (data.kind === 'shop') {
+            this.moveTarget = new THREE.Vector3(TOWN_POIS.sariNpc.x, 0, TOWN_POIS.sariNpc.z + 1.2);
+            this.pendingInteract = () => this.interactWithNpc('sari');
+            return;
+          }
+          if (data.kind === 'cafe') {
+            this.moveTarget = new THREE.Vector3(TOWN_POIS.rakaNpc.x - 1.0, 0, TOWN_POIS.rakaNpc.z + 0.8);
+            this.pendingInteract = () => this.interactWithNpc('raka');
+            return;
+          }
+          if (data.kind === 'npc' && data.npcId) {
+            const p = data.npcId === 'budi' ? TOWN_POIS.budiNpc : data.npcId === 'raka' ? TOWN_POIS.rakaNpc : TOWN_POIS.mayaNpc;
+            this.moveTarget = new THREE.Vector3(p.x, 0, p.z + 1.1);
+            this.pendingInteract = () => this.interactWithNpc(data.npcId!);
+            return;
+          }
+        }
+
         if (this.zone === 'mine') {
           if (data.kind === 'mine_exit') {
             this.moveTarget = MINE_POIS.exitLadder.clone();
-            this.pendingInteract = () => this.enterZone('island');
+            this.pendingInteract = () => this.enterZone('town');
             return;
           }
           if (data.kind === 'mine_down') {
@@ -2018,7 +2157,7 @@ export class GameEngine {
         if (this.zone === 'reef') {
           if (data.kind === 'reef_exit') {
             this.moveTarget = REEF_POIS.surfaceBuoy.clone();
-            this.pendingInteract = () => this.enterZone('island');
+            this.pendingInteract = () => this.enterZone('town');
             return;
           }
           if (data.kind === 'reef_node' && data.nodeId) {
@@ -2032,6 +2171,11 @@ export class GameEngine {
         }
 
         if (this.zone === 'island') {
+          if (data.kind === 'town_enter') {
+            this.moveTarget = POIS.eastBridge.clone();
+            this.pendingInteract = () => this.enterZone('town');
+            return;
+          }
           if (data.kind === 'plot' && data.gx !== undefined && data.gz !== undefined) {
             const wp = gridToWorld(data.gx, data.gz);
             const plot = this.plotMap.get(`${data.gx},${data.gz}`);
@@ -2062,33 +2206,12 @@ export class GameEngine {
             this.pendingInteract = () => this.feedAllAnimals();
             return;
           }
-          if (data.kind === 'mine_enter') {
-            this.moveTarget = new THREE.Vector3(POIS.mineEntrance.x + 0.6, 0, POIS.mineEntrance.z + 2.0);
-            this.pendingInteract = () => this.enterZone('mine');
-            return;
-          }
-          if (data.kind === 'reef_enter') {
-            this.moveTarget = new THREE.Vector3(POIS.diveBuoy.x - 0.8, 0, POIS.diveBuoy.z - 1.2);
-            this.pendingInteract = () => this.enterZone('reef');
-            return;
-          }
-          if (data.kind === 'npc' && data.npcId) {
-            const p = data.npcId === 'budi' ? POIS.budiNpc : POIS.mayaNpc;
-            this.moveTarget = new THREE.Vector3(p.x + (data.npcId === 'budi' ? 1.2 : -1.2), 0, p.z + 0.6);
-            this.pendingInteract = () => this.interactWithNpc(data.npcId!);
-            return;
-          }
           if (data.kind === 'forage' && data.forageId) {
             const f = this.state.forages.find((x) => x.id === data.forageId && !x.collected);
             if (f) {
               this.moveTarget = new THREE.Vector3(f.x, 0, f.z);
               this.pendingInteract = () => this.collectForage(f.id);
             }
-            return;
-          }
-          if (data.kind === 'shop') {
-            this.moveTarget = new THREE.Vector3(POIS.sariNpc.x - 1.2, 0, POIS.sariNpc.z + 0.5);
-            this.pendingInteract = () => this.interactWithNpc('sari');
             return;
           }
           if (data.kind === 'bin') {
@@ -2133,7 +2256,13 @@ export class GameEngine {
       this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       this.raycaster.setFromCamera(this.pointerNdc, this.camera);
       const targetRoot =
-        this.zone === 'mine' ? this.mineZone.group : this.zone === 'reef' ? this.reefZone.group : this.world.islandGroup;
+        this.zone === 'town'
+          ? this.townZone.group
+          : this.zone === 'mine'
+            ? this.mineZone.group
+            : this.zone === 'reef'
+              ? this.reefZone.group
+              : this.world.islandGroup;
       const hits = this.raycaster.intersectObjects(targetRoot.children, true);
       const interactive = hits.find((h) => h.object.userData && h.object.userData.kind);
       this.hoveredTarget = interactive ? (interactive.object.userData as { kind: string; gx?: number; gz?: number }) : null;

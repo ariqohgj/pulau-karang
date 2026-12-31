@@ -264,17 +264,38 @@ export const NPCS: Record<NpcId, NpcDef> = {
     color: '#24a8c2',
     favorites: ['fish_gold', 'crystal', 'pearl'],
     greetings: [
-      'Coba menyelam di pelampung dekat dermaga! Bersihkan sampah laut biar terumbu karang pulih.',
+      'Selamat datang di Balai Selam Kota Karang! Yuk bantu bersihkan terumbu karang dari sampah.',
       'Di dasar laut banyak Mutiara, Bintang Laut, dan Rumput Laut yang bernilai tinggi.',
-      'Kalau skor terumbu karang naik, laut Pulau Karang bakal kelihatan makin jernih & berwarna!',
+      'Kalau skor terumbu karang naik, laut di sekitar pulau & kota bakal makin jernih!',
       'Ikan Koi Laut paling sering menyambar pancing saat sore menjelang senja.',
     ],
     giftThanks: 'Indah sekali!! Aku selalu senang melihat hasil laut secerah ini. Makasih!',
     giftNeutral: 'Wah terima kasih banyak! Ini berguna buat riset lautku.',
   },
+  raka: {
+    id: 'raka',
+    name: 'Raka',
+    role: 'Barista Kafe Kelapa',
+    color: '#d97736',
+    favorites: ['coconut', 'fish_reef', 'egg'],
+    greetings: [
+      'Capek bertani atau menambang? Mampir ke Kafe Kelapa buat isi ulang stamina!',
+      'Jus Kelapa segar dan Sup Ikan Karang selalu siap hangat sepanjang hari di alun-alun.',
+      'Kota Karang makin ramai sejak kebunmu mulai panen — terima kasih sudah menghidupkan pulau ini!',
+      'Setiap tanggal 7 dan 14 kita adakan festival seru tepat di alun-alun kota ini!',
+    ],
+    giftThanks: 'Wah, bahan segar! Pas banget buat resep spesial Kafe Kelapa. Makasih banyak!',
+    giftNeutral: 'Makasih ya! Mampir lagi kapan-kapan buat ngopi santai.',
+  },
 };
 
-export const NPC_ORDER: NpcId[] = ['sari', 'budi', 'maya'];
+export const NPC_ORDER: NpcId[] = ['sari', 'budi', 'maya', 'raka'];
+
+export const CAFE_ITEMS: { id: string; name: string; price: number; stamina: number; description: string }[] = [
+  { id: 'juice', name: 'Es Jus Kelapa', price: 35, stamina: 45, description: 'Segar! Memulihkan +45 Stamina seketika.' },
+  { id: 'soup', name: 'Sup Ikan Karang', price: 65, stamina: 95, description: 'Hangat & gurih! Memulihkan +95 Stamina.' },
+  { id: 'feast', name: 'Paket Tropis Spesial', price: 110, stamina: 160, description: 'Langsung mengisi penuh Stamina kamu!' },
+];
 
 export const FESTIVALS: FestivalDef[] = [
   {
@@ -474,9 +495,9 @@ export function createInitialSave(): SaveData {
     forages: createInitialForages(),
     animals: createInitialAnimals(),
     decorations: [],
-    npcHearts: { sari: 1, budi: 1, maya: 1 },
-    npcTalkedDay: { sari: 0, budi: 0, maya: 0 },
-    npcGiftedDay: { sari: 0, budi: 0, maya: 0 },
+    npcHearts: { sari: 1, budi: 1, maya: 1, raka: 1 },
+    npcTalkedDay: { sari: 0, budi: 0, maya: 0, raka: 0 },
+    npcGiftedDay: { sari: 0, budi: 0, maya: 0, raka: 0 },
     mineFloor: 1,
     mineMaxFloor: 1,
     reefTrashCleared: 0,

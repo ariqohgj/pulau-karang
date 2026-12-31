@@ -350,7 +350,7 @@ export function createShopkeeperSari(shadowTex: THREE.Texture): { root: THREE.Gr
 }
 
 export function createNpcCharacter(
-  variant: 'budi' | 'maya',
+  variant: 'budi' | 'maya' | 'raka',
   shadowTex: THREE.Texture
 ): { root: THREE.Group; update: (elapsed: number) => void } {
   const root = new THREE.Group();
@@ -364,19 +364,19 @@ export function createNpcCharacter(
   root.add(shadow);
 
   const skinMat = new THREE.MeshStandardMaterial({
-    color: variant === 'budi' ? 0xdca074 : 0xeeb68c,
+    color: variant === 'budi' ? 0xdca074 : variant === 'raka' ? 0xe6af82 : 0xeeb68c,
     roughness: 0.65,
   });
   const outfitMat = new THREE.MeshStandardMaterial({
-    color: variant === 'budi' ? 0x4ca353 : 0x22a6bd,
+    color: variant === 'budi' ? 0x4ca353 : variant === 'raka' ? 0xd97736 : 0x22a6bd,
     roughness: 0.68,
   });
   const accentMat = new THREE.MeshStandardMaterial({
-    color: variant === 'budi' ? 0xf2c94c : 0xff8c69,
+    color: variant === 'budi' ? 0xf2c94c : variant === 'raka' ? 0xfff5e4 : 0xff8c69,
     roughness: 0.6,
   });
   const hairMat = new THREE.MeshStandardMaterial({
-    color: variant === 'budi' ? 0x3b2418 : 0x243447,
+    color: variant === 'budi' ? 0x3b2418 : variant === 'raka' ? 0x4d2e1b : 0x243447,
     roughness: 0.78,
   });
 
@@ -385,8 +385,8 @@ export function createNpcCharacter(
   torso.castShadow = true;
   root.add(torso);
 
-  const sash = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.46), accentMat);
-  sash.position.set(0, 0.44, 0);
+  const sash = new THREE.Mesh(new THREE.BoxGeometry(0.46, variant === 'raka' ? 0.36 : 0.12, 0.46), accentMat);
+  sash.position.set(0, variant === 'raka' ? 0.36 : 0.44, variant === 'raka' ? 0.08 : 0);
   root.add(sash);
 
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.33, 14, 12), skinMat);
@@ -405,6 +405,11 @@ export function createNpcCharacter(
     const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.31, 0.22, 12), accentMat);
     crown.position.y = 1.44;
     root.add(hat, crown);
+  } else if (variant === 'raka') {
+    // Cozy barista cap
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.31, 0.16, 12), accentMat);
+    cap.position.set(0, 1.38, -0.02);
+    root.add(cap);
   } else {
     // Maya's diver visor band
     const visor = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.055, 8, 16), accentMat);

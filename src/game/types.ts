@@ -27,9 +27,9 @@ export type ToolId =
   | 'hand'
   | 'rod';
 
-export type ZoneId = 'island' | 'mine' | 'reef';
+export type ZoneId = 'island' | 'town' | 'mine' | 'reef';
 
-export type NpcId = 'sari' | 'budi' | 'maya';
+export type NpcId = 'sari' | 'budi' | 'maya' | 'raka';
 
 export type AnimalKind = 'chicken' | 'cow';
 
@@ -237,6 +237,9 @@ export type ContextActionKind =
   | 'animal'
   | 'feed_trough'
   | 'festival'
+  | 'town_enter'
+  | 'town_exit'
+  | 'cafe'
   | 'tool'
   | 'none';
 

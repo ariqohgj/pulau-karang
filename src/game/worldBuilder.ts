@@ -2,21 +2,15 @@ import * as THREE from 'three';
 import { CROPS, DECORATIONS, FARM_COLS, FARM_ROWS, TILE_SIZE, gridToWorld } from './data';
 import type { TextureBundle } from './textures';
 import type { CropId, DecorationId, PlotObstacle, PlotState } from './types';
-import { createNpcCharacter, createShopkeeperSari } from './character';
 
 export const POIS = {
   houseDoor: new THREE.Vector3(0, 0, -5.8),
   well: new THREE.Vector3(-6.2, 0, -4.4),
   shippingBin: new THREE.Vector3(6.2, 0, -4.4),
-  shopStall: new THREE.Vector3(9.4, 0, -0.5),
-  sariNpc: new THREE.Vector3(8.5, 0, 0.5),
-  budiNpc: new THREE.Vector3(-8.4, 0, 3.2),
-  mayaNpc: new THREE.Vector3(4.8, 0, 10.6),
-  mineEntrance: new THREE.Vector3(-9.6, 0, -7.2),
+  eastBridge: new THREE.Vector3(13.2, 0, 1.0),
   barnDoor: new THREE.Vector3(-12.2, 0, 0.4),
   feedTrough: new THREE.Vector3(-9.5, 0, 0.6),
   dockEnd: new THREE.Vector3(0, 0, 14.8),
-  diveBuoy: new THREE.Vector3(2.8, 0, 13.8),
 };
 
 export interface WorldRefs {
@@ -26,16 +20,12 @@ export interface WorldRefs {
   palms: THREE.Group[];
   clouds: THREE.Group[];
   boat: THREE.Group;
-  diveBuoy: THREE.Group;
   seagulls: { group: THREE.Group; angle: number; radius: number; height: number; speed: number }[];
   butterflies: { group: THREE.Group; base: THREE.Vector3; phase: number; wings: THREE.Mesh[] }[];
   fireflies: THREE.Points;
   smokePuffs: { mesh: THREE.Mesh; t: number }[];
   lanternLights: THREE.PointLight[];
   lanternBulbs: THREE.MeshStandardMaterial[];
-  sari: { root: THREE.Group; update: (elapsed: number) => void };
-  budi: { root: THREE.Group; update: (elapsed: number) => void };
-  maya: { root: THREE.Group; update: (elapsed: number) => void };
   plotMeshes: Map<string, { tile: THREE.Mesh; border: THREE.Mesh; propGroup: THREE.Group; hitBox: THREE.Mesh }>;
   forageMeshes: Map<string, THREE.Group>;
   decorationGroup: THREE.Group;
@@ -794,54 +784,16 @@ export function buildIslandWorld(
   houseHit.userData = { kind: 'house' };
   islandGroup.add(houseHit);
 
-  // 6. North-West Mine Cave Entrance ("Gua Tambang Karang")
-  const mineArch = new THREE.Group();
-  mineArch.position.copy(POIS.mineEntrance);
-  mineArch.rotation.y = 0.45;
-  islandGroup.add(mineArch);
-
-  const cliffMat = new THREE.MeshStandardMaterial({ color: 0x6f7782, roughness: 0.92 });
-  const mound = new THREE.Mesh(new THREE.DodecahedronGeometry(2.6, 0), cliffMat);
-  mound.scale.set(1.25, 0.95, 0.9);
-  mound.position.set(0, 1.35, -0.6);
-  mound.castShadow = true;
-  mineArch.add(mound);
-
-  const caveVoid = new THREE.Mesh(
-    new THREE.BoxGeometry(1.9, 2.0, 0.5),
-    new THREE.MeshStandardMaterial({ color: 0x171b24, roughness: 1 })
+  // 6. Quiet North-West Scenic Meadow (Mine entrance now lives in Kota Karang!)
+  const nwRock = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(1.1, 0),
+    new THREE.MeshStandardMaterial({ color: 0x9aa4ad, roughness: 0.9 })
   );
-  caveVoid.position.set(0, 0.95, 0.9);
-  mineArch.add(caveVoid);
-
-  [-1.02, 1.02].forEach((px) => {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.2, 0.24), trimMat);
-    beam.position.set(px, 1.1, 1.15);
-    mineArch.add(beam);
-  });
-  const topBeam = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.26, 0.28), trimMat);
-  topBeam.position.set(0, 2.15, 1.15);
-  mineArch.add(topBeam);
-
-  const mineCrystal = new THREE.Mesh(
-    new THREE.ConeGeometry(0.28, 0.72, 5),
-    new THREE.MeshStandardMaterial({ color: 0x62f5e6, emissive: 0x1ca3a8, emissiveIntensity: 0.7 })
-  );
-  mineCrystal.position.set(1.3, 0.5, 1.05);
-  mineArch.add(mineCrystal);
-
-  const mineLantern = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), winGlowMat);
-  mineLantern.position.set(-0.9, 1.9, 1.32);
-  mineArch.add(mineLantern);
-  const mineLight = new THREE.PointLight(0xffb454, 0.85, 8);
-  mineLight.position.set(-0.9, 1.8, 1.6);
-  mineArch.add(mineLight);
-  lanternLights.push(mineLight);
-
-  const mineHit = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.0, 3.2), new THREE.MeshBasicMaterial({ visible: false }));
-  mineHit.position.set(POIS.mineEntrance.x, 1.4, POIS.mineEntrance.z + 0.8);
-  mineHit.userData = { kind: 'mine_enter' };
-  islandGroup.add(mineHit);
+  nwRock.scale.set(1.3, 0.72, 1.0);
+  nwRock.position.set(-9.6, 0.28, -7.0);
+  nwRock.castShadow = true;
+  islandGroup.add(nwRock);
+  islandGroup.add(createFlowerCluster(0xffd166, -8.4, -6.2));
 
   // 7. West Livestock Barn & Fenced Pasture ("Kandang Ternak")
   const barn = new THREE.Group();
@@ -955,76 +907,58 @@ export function buildIslandWorld(
   binHit.userData = { kind: 'bin' };
   islandGroup.add(binHit);
 
-  // 10. Market Stall ("Toko Bibit Sari") + 3 NPCs (Sari, Budi, Maya)
-  const stall = new THREE.Group();
-  stall.position.copy(POIS.shopStall);
-  stall.rotation.y = -0.52;
-  islandGroup.add(stall);
+  // 10. East Timber Bridge leading straight into Kota Karang ("→ Kota Karang")
+  const eastBridge = new THREE.Group();
+  eastBridge.position.set(13.6, -0.05, 1.0);
+  islandGroup.add(eastBridge);
 
-  const counter = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.95, 1.25), trimMat);
-  counter.position.y = 0.48;
-  counter.castShadow = true;
-  counter.receiveShadow = true;
-  stall.add(counter);
+  const bDeck = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.24, 3.0), trimMat);
+  bDeck.position.set(1.2, 0.08, 0);
+  bDeck.receiveShadow = true;
+  bDeck.castShadow = true;
+  eastBridge.add(bDeck);
 
-  [-1.25, 1.25].forEach((px) => {
-    const p1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.5, 8), trimMat);
-    p1.position.set(px, 1.25, 0.5);
-    const p2 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.7, 8), trimMat);
-    p2.position.set(px, 1.35, -0.5);
-    stall.add(p1, p2);
+  [-1.36, 1.36].forEach((bz) => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.14, 0.14), trimMat);
+    rail.position.set(1.2, 0.72, bz);
+    eastBridge.add(rail);
+    [-1.2, 0.8, 2.8].forEach((bx) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.86, 0.18), trimMat);
+      post.position.set(bx, 0.42, bz);
+      eastBridge.add(post);
+    });
   });
 
-  const awning = new THREE.Mesh(
-    new THREE.BoxGeometry(3.2, 0.12, 1.85),
-    new THREE.MeshStandardMaterial({ map: textures.awning, roughness: 0.7 })
+  // Welcoming stone/lantern bridge archway + directional signpost
+  const signPost = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.65, 0.18), trimMat);
+  signPost.position.set(-1.4, 0.82, -1.75);
+  const signBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(1.3, 0.52, 0.12),
+    new THREE.MeshStandardMaterial({ color: 0xf6d58e, roughness: 0.75 })
   );
-  awning.position.set(0, 2.55, 0.08);
-  awning.rotation.x = 0.24;
-  awning.castShadow = true;
-  stall.add(awning);
+  signBoard.position.set(-1.25, 1.48, -1.75);
+  const bridgeBulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), winGlowMat);
+  bridgeBulb.position.set(-1.2, 0.96, 1.36);
+  const bridgeLight = new THREE.PointLight(0xffbe66, 0.45, 9);
+  bridgeLight.position.set(-1.2, 1.15, 1.36);
+  eastBridge.add(signPost, signBoard, bridgeBulb, bridgeLight);
+  lanternLights.push(bridgeLight);
 
+  // Stepping stones leading from the garden right side to East Bridge
   [
-    [-0.75, 0xef4358],
-    [0, 0xf4b62e],
-    [0.75, 0x5cc464],
-  ].forEach(([cx, color]) => {
-    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 0.55), trimMat);
-    crate.position.set(cx, 1.05, 0.15);
-    const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshStandardMaterial({ color, roughness: 0.45 }));
-    fruit.position.set(cx, 1.2, 0.15);
-    stall.add(crate, fruit);
+    [8.2, 1.0], [9.8, 1.0], [11.4, 1.0],
+  ].forEach(([sx, sz]) => {
+    const step = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.68, 0.1, 8), stoneMat);
+    step.scale.set(1.2, 1, 0.85);
+    step.position.set(sx, 0.02, sz);
+    step.receiveShadow = true;
+    islandGroup.add(step);
   });
 
-  const stallBulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), winGlowMat);
-  stallBulb.position.set(0, 2.2, 0.7);
-  stall.add(stallBulb);
-  const stallLight = new THREE.PointLight(0xffbe66, 0.3, 8);
-  stallLight.position.set(0, 2.1, 0.9);
-  stall.add(stallLight);
-  lanternLights.push(stallLight);
-
-  const sari = createShopkeeperSari(textures.shadowBlob);
-  sari.root.position.copy(POIS.sariNpc);
-  sari.root.rotation.y = -0.85;
-  islandGroup.add(sari.root);
-
-  const shopHit = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.8, 2.8), new THREE.MeshBasicMaterial({ visible: false }));
-  shopHit.position.set(POIS.shopStall.x - 0.3, 1.4, POIS.shopStall.z + 0.4);
-  shopHit.userData = { kind: 'shop' };
-  islandGroup.add(shopHit);
-
-  // Budi NPC near Animal Pasture
-  const budi = createNpcCharacter('budi', textures.shadowBlob);
-  budi.root.position.copy(POIS.budiNpc);
-  budi.root.rotation.y = 0.75;
-  islandGroup.add(budi.root);
-
-  // Maya NPC near Beach / Diving Pier
-  const maya = createNpcCharacter('maya', textures.shadowBlob);
-  maya.root.position.copy(POIS.mayaNpc);
-  maya.root.rotation.y = -0.65;
-  islandGroup.add(maya.root);
+  const bridgeHit = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.5, 3.6), new THREE.MeshBasicMaterial({ visible: false }));
+  bridgeHit.position.set(14.0, 1.0, 1.0);
+  bridgeHit.userData = { kind: 'town_enter' };
+  islandGroup.add(bridgeHit);
 
   // 11. Southern Wooden Pier + Rowboat + Diving Buoy ("Selam Terumbu Karang")
   const pier = new THREE.Group();
@@ -1058,28 +992,6 @@ export function buildIslandWorld(
   dockHit.position.set(0, -0.1, 16.6);
   dockHit.userData = { kind: 'fish' };
   islandGroup.add(dockHit);
-
-  // Diving Buoy next to pier!
-  const diveBuoy = new THREE.Group();
-  diveBuoy.position.set(POIS.diveBuoy.x, -0.58, POIS.diveBuoy.z);
-  const buoyRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.55, 0.18, 8, 18),
-    new THREE.MeshStandardMaterial({ color: 0x2ec4d9, roughness: 0.35 })
-  );
-  buoyRing.rotation.x = Math.PI / 2;
-  const buoyFlag = new THREE.Mesh(
-    new THREE.BoxGeometry(0.52, 0.34, 0.06),
-    new THREE.MeshStandardMaterial({ color: 0xff6b5d })
-  );
-  buoyFlag.position.set(0.28, 0.85, 0);
-  const buoyPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.0, 6), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-  buoyPole.position.y = 0.5;
-  diveBuoy.add(buoyRing, buoyPole, buoyFlag);
-  const diveHit = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 2.2, 8), new THREE.MeshBasicMaterial({ visible: false }));
-  diveHit.position.y = 0.6;
-  diveHit.userData = { kind: 'reef_enter' };
-  diveBuoy.add(diveHit);
-  islandGroup.add(diveBuoy);
 
   // Bobbing rowboat
   const boat = new THREE.Group();
@@ -1142,7 +1054,7 @@ export function buildIslandWorld(
     [13.8, 6.8, 0.96, 0.34, -1.6],
     [-6.2, -10.8, 1.05, 0.26, 0.9],
     [7.2, -9.8, 1.12, 0.28, -0.8],
-    [14.2, 1.0, 0.95, 0.3, -1.9],
+    [13.6, -2.6, 0.95, 0.3, -1.9],
   ].forEach(([x, z, sc, lean, rotY]) => {
     const palm = createPalmTree(sc, lean);
     palm.position.set(x, -0.1, z);
@@ -1234,16 +1146,12 @@ export function buildIslandWorld(
     palms,
     clouds,
     boat,
-    diveBuoy,
     seagulls,
     butterflies,
     fireflies,
     smokePuffs,
     lanternLights,
     lanternBulbs,
-    sari,
-    budi,
-    maya,
     plotMeshes,
     forageMeshes: new Map(),
     decorationGroup,
