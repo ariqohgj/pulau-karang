@@ -52,6 +52,14 @@ export function getMinigameIntro(kind: FestivalKind): {
       btnLabel: 'Mulai Panen!',
     };
   }
+  if (kind === 'swim') {
+    return {
+      title: 'Lomba Renang Ombak (22 detik)',
+      rule: 'Tekan KAYUH! / Spasi / ketuk area air saat jarum berada di zona biru atau emas untuk dorongan ombak & jarak renang terjauh melawan Maya, Raka, dan Budi!',
+      unit: 'm',
+      btnLabel: 'Lompat ke Air!',
+    };
+  }
   if (kind === 'fishing') {
     return {
       title: 'Tarik Pancing Dermaga (22 detik)',
@@ -69,12 +77,13 @@ export function getMinigameIntro(kind: FestivalKind): {
 }
 
 /**
- * Mounts one of the 4 Harvest Moon-style festival minigames inside `container`.
+ * Mounts one of the 5 Harvest Moon-style festival minigames inside `container`.
  * Returns a cleanup callback that cancels all timers, animation frames, and key listeners.
  */
 export function mountFestivalMinigame(opts: MinigameMountOptions): () => void {
   if (opts.kind === 'market') return mountMarketRush(opts);
   if (opts.kind === 'harvest') return mountHarvestRush(opts);
+  if (opts.kind === 'swim') return mountSwimRace(opts);
   if (opts.kind === 'fishing') return mountFishingDerby(opts);
   return mountLanternRhythm(opts);
 }
@@ -843,3 +852,272 @@ function mountLanternRhythm(opts: MinigameMountOptions): () => void {
     window.removeEventListener('keydown', onKey);
   };
 }
+
+/* =========================================================================
+   5. FESTIVAL RENANG PANTAI — Lomba Renang Ombak (22s, Canvas)
+   ========================================================================= */
+function mountSwimRace(opts: MinigameMountOptions): () => void {
+  const { container, onSfx, onFinish } = opts;
+  const durationMs = 22000;
+  let ended = false;
+  let rafId = 0;
+  let finishTimer: number | null = null;
+  const startTime = performance.now();
+  let lastFrame = startTime;
+
+  // Player & 3 rival swimmers (distance in meters)
+  let playerDist = 0;
+  let playerSpeed = 2.6;
+  let playerSplash = 0;
+  let combo = 0;
+  let breath = 100;
+  let lastFeedback = 'Tekan KAYUH! saat jarum di zona biru/emas';
+  let feedbackColor = '#ffe999';
+  let feedbackTtl = 0;
+  let needlePos = 0.5;
+  let needleDir = 1;
+
+  const rivals = [
+    { name: 'Maya', dist: 0, base: 4.9, wave: 1.1, color: '#24a8c2' },
+    { name: 'Raka', dist: 0, base: 4.35, wave: 0.9, color: '#e67e22' },
+    { name: 'Budi', dist: 0, base: 3.9, wave: 0.75, color: '#4ea854' },
+  ];
+
+  container.innerHTML = `
+    <div class="mg-wrap">
+      <div class="mg-hud-row">
+        <span class="mg-pill" id="sw-time">⏱ 22.0d</span>
+        <span class="mg-pill" id="sw-dist">0 m</span>
+        <span class="mg-pill" id="sw-pos">Posisi #1</span>
+        <span class="mg-pill" id="sw-combo">Napas 100%</span>
+      </div>
+      <canvas class="mg-canvas" id="sw-canvas" width="560" height="245"></canvas>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button type="button" class="btn-primary btn-lg" id="sw-stroke-btn" style="flex:1;">KAYUH! (Spasi)</button>
+      </div>
+    </div>
+  `;
+
+  const canvas = container.querySelector('#sw-canvas') as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d')!;
+  const elTime = container.querySelector('#sw-time') as HTMLElement;
+  const elDist = container.querySelector('#sw-dist') as HTMLElement;
+  const elPos = container.querySelector('#sw-pos') as HTMLElement;
+  const elCombo = container.querySelector('#sw-combo') as HTMLElement;
+  const btnStroke = container.querySelector('#sw-stroke-btn') as HTMLButtonElement;
+
+  const doStroke = () => {
+    if (ended) return;
+    const centerDist = Math.abs(needlePos - 0.5);
+    if (centerDist <= 0.085) {
+      combo += 1;
+      const boost = 5.4 + Math.min(2.6, combo * 0.45);
+      playerSpeed = Math.max(playerSpeed, boost + 1.8);
+      playerDist += 2.6 + Math.min(2.2, combo * 0.25);
+      playerSplash = 1.0;
+      breath = Math.min(100, breath + 8);
+      lastFeedback = `OMBAK EMAS! +Dorongan ×${combo}`;
+      feedbackColor = '#ffe159';
+      feedbackTtl = 0.85;
+      onSfx('coin');
+    } else if (centerDist <= 0.22) {
+      combo += 1;
+      playerSpeed = Math.max(playerSpeed, 5.2 + Math.min(1.6, combo * 0.25));
+      playerDist += 1.65;
+      playerSplash = 0.7;
+      breath = Math.min(100, breath + 2);
+      lastFeedback = 'Kayuhan Bagus!';
+      feedbackColor = '#8ef5d4';
+      feedbackTtl = 0.65;
+      onSfx('splash');
+    } else {
+      combo = 0;
+      breath = Math.max(12, breath - 18);
+      playerSpeed = Math.max(1.8, playerSpeed - 1.4);
+      lastFeedback = 'Meleset! Tunggu zona biru/emas';
+      feedbackColor = '#ff9a9a';
+      feedbackTtl = 0.7;
+      onSfx('error');
+    }
+  };
+
+  const onKey = (e: KeyboardEvent) => {
+    if (e.code === 'Space' || e.code === 'Enter') {
+      e.preventDefault();
+      doStroke();
+    }
+  };
+  window.addEventListener('keydown', onKey);
+  btnStroke.addEventListener('click', doStroke);
+  canvas.addEventListener('pointerdown', doStroke);
+
+  const finishRace = () => {
+    if (ended) return;
+    ended = true;
+    window.cancelAnimationFrame(rafId);
+    window.removeEventListener('keydown', onKey);
+    const meters = Math.round(playerDist);
+    onSfx('fanfare');
+    finishTimer = window.setTimeout(() => {
+      onFinish(meters, `Jarak renangmu: ${meters} m dalam 22 detik!`);
+    }, 180);
+  };
+
+  const draw = (now: number) => {
+    if (ended) return;
+    const dt = Math.min(0.14, (now - lastFrame) / 1000);
+    lastFrame = now;
+    const elapsedMs = now - startTime;
+    const leftMs = Math.max(0, durationMs - elapsedMs);
+
+    // Move needle back and forth smoothly (speeds up gently as race nears finish!)
+    const nSpeed = 0.92 + Math.min(0.55, elapsedMs / 42000);
+    needlePos += needleDir * nSpeed * dt;
+    if (needlePos >= 1) {
+      needlePos = 1;
+      needleDir = -1;
+    } else if (needlePos <= 0) {
+      needlePos = 0;
+      needleDir = 1;
+    }
+
+    // Update swimmers
+    const fatigueFactor = 0.55 + 0.45 * (breath / 100);
+    playerDist += playerSpeed * fatigueFactor * dt;
+    playerSpeed = THREE_LERP(playerSpeed, 2.35, dt * 1.45);
+    breath = Math.min(100, breath + dt * 11);
+    playerSplash = Math.max(0, playerSplash - dt * 2.2);
+    if (feedbackTtl > 0) feedbackTtl -= dt;
+
+    rivals.forEach((r, idx) => {
+      const surge = Math.sin(elapsedMs * 0.002 + idx * 2.1) * r.wave;
+      r.dist += Math.max(2.1, r.base + surge) * dt;
+    });
+
+    const rank = 1 + rivals.filter((r) => r.dist > playerDist).length;
+    elTime.textContent = `⏱ ${(leftMs / 1000).toFixed(1)}d`;
+    elDist.textContent = `${Math.round(playerDist)} m`;
+    elPos.textContent = `Posisi #${rank}`;
+    elCombo.textContent = `Napas ${Math.round(breath)}%`;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    // Ocean gradient
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#19a3c4');
+    bg.addColorStop(0.75, '#118ab2');
+    bg.addColorStop(1, '#0d688a');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle moving wave streaks
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 8; i++) {
+      const wy = 24 + i * 24;
+      const ox = -((elapsedMs * 0.08 + i * 70) % (w + 100)) + w + 50;
+      ctx.beginPath();
+      ctx.moveTo(ox, wy);
+      ctx.lineTo(ox - 58, wy);
+      ctx.stroke();
+    }
+
+    // 4 swimming lanes (camera tracks leading edge smoothly)
+    const maxDist = Math.max(45, playerDist + 12, ...rivals.map((r) => r.dist + 10));
+    const minDist = Math.max(0, maxDist - 52);
+    const laneTop = 18;
+    const laneH = 40;
+
+    const lanes = [
+      { label: 'Kamu', dist: playerDist, color: '#ffe159', splash: playerSplash, isPlayer: true },
+      ...rivals.map((r) => ({ label: r.name, dist: r.dist, color: r.color, splash: 0.35, isPlayer: false })),
+    ];
+
+    lanes.forEach((ln, idx) => {
+      const y = laneTop + idx * laneH;
+      // Lane rope separator
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.moveTo(0, y + laneH);
+      ctx.lineTo(w, y + laneH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const norm = (ln.dist - minDist) / Math.max(1, maxDist - minDist);
+      const sx = 64 + Math.max(0, Math.min(1, norm)) * (w - 110);
+      const sy = y + laneH * 0.5 + Math.sin(elapsedMs * 0.012 + idx) * 2.5;
+
+      // Splash wake trail
+      ctx.fillStyle = `rgba(255,255,255,${ln.isPlayer ? 0.38 + ln.splash * 0.45 : 0.28})`;
+      ctx.beginPath();
+      ctx.ellipse(sx - 18, sy, 14 + ln.splash * 12, 6 + ln.splash * 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Swimmer head/cap + lane name
+      ctx.fillStyle = ln.color;
+      ctx.beginPath();
+      ctx.arc(sx, sy, ln.isPlayer ? 11 : 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.font = ln.isPlayer ? 'bold 12px sans-serif' : '600 11px sans-serif';
+      ctx.fillText(ln.label, 10, sy + 4);
+    });
+
+    // Bottom rhythm timing bar
+    const barX = 48;
+    const barY = 202;
+    const barW = w - 96;
+    const barH = 22;
+    ctx.fillStyle = 'rgba(5, 36, 54, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, 11);
+    ctx.fill();
+
+    // Blue good zone
+    ctx.fillStyle = '#48cae4';
+    ctx.fillRect(barX + barW * 0.28, barY + 3, barW * 0.44, barH - 6);
+    // Gold sweet-spot zone
+    ctx.fillStyle = '#ffe159';
+    ctx.fillRect(barX + barW * 0.415, barY + 2, barW * 0.17, barH - 4);
+
+    // Moving needle
+    const nx = barX + needlePos * barW;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(nx - 5, barY - 4, 10, barH + 8, 5);
+    ctx.fill();
+    ctx.strokeStyle = '#143c52';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Feedback caption
+    ctx.fillStyle = feedbackColor;
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(feedbackTtl > 0 ? lastFeedback : 'Ketuk di zona biru / emas!', w / 2, 193);
+    ctx.textAlign = 'left';
+
+    if (leftMs <= 0) {
+      finishRace();
+      return;
+    }
+    rafId = window.requestAnimationFrame(draw);
+  };
+
+  const THREE_LERP = (a: number, b: number, t: number) => a + (b - a) * Math.min(1, t);
+
+  rafId = window.requestAnimationFrame(draw);
+
+  return () => {
+    ended = true;
+    if (finishTimer !== null) window.clearTimeout(finishTimer);
+    window.cancelAnimationFrame(rafId);
+    window.removeEventListener('keydown', onKey);
+  };
+}
+

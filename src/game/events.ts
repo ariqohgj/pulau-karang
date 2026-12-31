@@ -2,7 +2,7 @@ import type { ItemDef, ItemId, NpcId } from './types';
 
 export interface CalendarEventDef {
   seasonDay: number;
-  kind: 'market' | 'harvest' | 'fishing' | 'lantern';
+  kind: 'market' | 'harvest' | 'swim' | 'fishing' | 'lantern';
   name: string;
   shortName: string;
   description: string;
@@ -16,7 +16,7 @@ export const CALENDAR_FESTIVALS: CalendarEventDef[] = [
     kind: 'market',
     name: 'Pasar Tani Pesisir',
     shortName: 'Pasar',
-    description: 'Semua harga jual naik +20% hari ini! Klaim paket bibit bonus dari dewan pasar.',
+    description: 'Semua harga jual naik +20% hari ini! Kumpul di Lapangan Kota untuk Pesanan Kilat Pasar.',
     rewardGold: 120,
     rewardItem: 'strawberry',
   },
@@ -25,9 +25,18 @@ export const CALENDAR_FESTIVALS: CalendarEventDef[] = [
     kind: 'harvest',
     name: 'Festival Panen Tropis',
     shortName: 'Panen',
-    description: 'Ajang lomba hasil panen terbaik! Serahkan 1 hasil panen dari tas untuk dinilai juri.',
+    description: 'Ajang lomba hasil panen terbaik di Lapangan Kota! Serahkan 1 hasil panen dari tas untuk dinilai juri.',
     rewardGold: 260,
     rewardItem: 'pineapple',
+  },
+  {
+    seasonDay: 9,
+    kind: 'swim',
+    name: 'Festival Renang Pantai',
+    shortName: 'Renang',
+    description: 'Lomba renang seru di Tepi Pantai Karang! Kalahkan Maya, Raka, dan Budi di lintasan ombak biru.',
+    rewardGold: 300,
+    rewardItem: 'starfish',
   },
   {
     seasonDay: 11,

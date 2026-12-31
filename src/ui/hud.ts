@@ -58,6 +58,8 @@ export class HudController {
   private btnZoneTown = document.getElementById('btn-zone-town')!;
   private btnZoneMine = document.getElementById('btn-zone-mine')!;
   private btnZoneReef = document.getElementById('btn-zone-reef')!;
+  private btnZonePlaza = document.getElementById('btn-zone-plaza')!;
+  private btnZoneBeach = document.getElementById('btn-zone-beach')!;
   private btnZoneCafe = document.getElementById('btn-zone-cafe')!;
   private btnZoneExit = document.getElementById('btn-zone-exit')!;
   private reefChipLabel = document.getElementById('reef-chip-label')!;
@@ -142,6 +144,8 @@ export class HudController {
     document.getElementById('town-chip-icon')!.innerHTML = UI_ICONS.town;
     document.getElementById('mine-chip-icon')!.innerHTML = UI_ICONS.mine;
     document.getElementById('reef-chip-icon')!.innerHTML = UI_ICONS.reef;
+    document.getElementById('plaza-chip-icon')!.innerHTML = UI_ICONS.festival;
+    document.getElementById('beach-chip-icon')!.innerHTML = UI_ICONS.sun;
     document.getElementById('cafe-chip-icon')!.innerHTML = UI_ICONS.cafe;
     document.getElementById('fest-chip-icon')!.innerHTML = UI_ICONS.festival;
     this.actionFabIcon.innerHTML = UI_ICONS.action;
@@ -184,12 +188,16 @@ export class HudController {
     this.btnZoneTown.addEventListener('click', () => this.engine.enterZone('town'));
     this.btnZoneMine.addEventListener('click', () => this.engine.enterZone('mine'));
     this.btnZoneReef.addEventListener('click', () => this.engine.enterZone('reef'));
+    this.btnZonePlaza.addEventListener('click', () => this.engine.enterZone('plaza'));
+    this.btnZoneBeach.addEventListener('click', () => this.engine.enterZone('beach'));
     this.btnZoneCafe.addEventListener('click', () => this.openCafe());
     this.btnZoneExit.addEventListener('click', () => {
       const z = this.latest?.zone;
       if (
         z === 'mine' ||
         z === 'reef' ||
+        z === 'plaza' ||
+        z === 'beach' ||
         z === 'sari_interior' ||
         z === 'budi_interior' ||
         z === 'cafe_interior' ||
@@ -310,6 +318,8 @@ export class HudController {
     this.hudStamina.textContent = `${Math.round(snapshot.stamina)}`;
 
     // Zone bar
+    this.btnZonePlaza.classList.add('hidden');
+    this.btnZoneBeach.classList.add('hidden');
     if (snapshot.zone === 'island') {
       this.btnZoneTown.classList.remove('hidden');
       this.btnZoneExit.classList.add('hidden');
@@ -329,8 +339,24 @@ export class HudController {
       this.exitChipLabel.textContent = '← Kebun';
       this.btnZoneMine.classList.remove('hidden');
       this.btnZoneReef.classList.remove('hidden');
+      this.btnZonePlaza.classList.remove('hidden');
+      this.btnZoneBeach.classList.remove('hidden');
       this.btnZoneCafe.classList.add('hidden');
       this.reefChipLabel.textContent = `Selam ${snapshot.reefHealthPct}%`;
+    } else if (snapshot.zone === 'plaza') {
+      this.btnZoneTown.classList.add('hidden');
+      this.btnZoneMine.classList.add('hidden');
+      this.btnZoneReef.classList.add('hidden');
+      this.btnZoneCafe.classList.add('hidden');
+      this.btnZoneExit.classList.remove('hidden');
+      this.exitChipLabel.textContent = '← Kota (Lapangan)';
+    } else if (snapshot.zone === 'beach') {
+      this.btnZoneTown.classList.add('hidden');
+      this.btnZoneMine.classList.add('hidden');
+      this.btnZoneReef.classList.add('hidden');
+      this.btnZoneCafe.classList.add('hidden');
+      this.btnZoneExit.classList.remove('hidden');
+      this.exitChipLabel.textContent = '← Kota (Pantai)';
     } else if (
       snapshot.zone === 'sari_interior' ||
       snapshot.zone === 'budi_interior' ||
@@ -367,7 +393,14 @@ export class HudController {
       this.exitChipLabel.textContent = `← Kota (Karang ${snapshot.reefHealthPct}%)`;
     }
 
-    if (snapshot.currentFestival && !snapshot.festivalClaimed && (snapshot.zone === 'island' || snapshot.zone === 'town')) {
+    if (
+      snapshot.currentFestival &&
+      !snapshot.festivalClaimed &&
+      (snapshot.zone === 'island' ||
+        snapshot.zone === 'town' ||
+        snapshot.zone === 'plaza' ||
+        snapshot.zone === 'beach')
+    ) {
       this.btnFestival.classList.remove('hidden');
       this.festChipLabel.textContent = `${snapshot.currentFestival.name}!`;
     } else {
@@ -948,7 +981,7 @@ export class HudController {
         const isToday = f.seasonDay === s.seasonDay;
         const done = isToday && s.festivalClaimed;
         const best = s.minigameBest[f.kind];
-        const unit = f.kind === 'fishing' ? 'cm' : 'pt';
+        const unit = f.kind === 'fishing' ? 'cm' : f.kind === 'swim' ? 'm' : 'pt';
         const bestBadge = best ? ` <span class="activity-badge" style="margin:0 0 0 4px;">Rekor ${best}${unit}</span>` : '';
         return `<div class="shop-row${isToday ? ' fest-card' : ''}">
           <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
@@ -1023,7 +1056,7 @@ export class HudController {
     let selectedWishId: string = LANTERN_WISHES[0].id;
 
     const showResult = (res: MinigameResult, summaryLine: string) => {
-      const unit = res.kind === 'fishing' ? ' cm' : ' pt';
+      const unit = res.kind === 'fishing' ? ' cm' : res.kind === 'swim' ? ' m' : ' pt';
       const rowsHtml = res.rivals
         .map(
           (r, idx) => `<div class="mg-rival-row ${r.isPlayer ? 'is-player' : ''}">
@@ -1077,7 +1110,7 @@ export class HudController {
 
     const best = s.minigameBest[kind];
     const bestHtml = best
-      ? `<div class="activity-badge" style="margin-bottom:0">Rekor Terbaik: ${best}${kind === 'fishing' ? ' cm' : ' pt'}</div>`
+      ? `<div class="activity-badge" style="margin-bottom:0">Rekor Terbaik: ${best}${kind === 'fishing' ? ' cm' : kind === 'swim' ? ' m' : ' pt'}</div>`
       : '';
 
     let prepHtml = '';

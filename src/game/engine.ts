@@ -41,6 +41,20 @@ import { CozyAudio } from './audio';
 import { createFarmerCharacter, type CharacterRig } from './character';
 import { createTextures, type TextureBundle } from './textures';
 import { TOWN_POIS, buildTownZone, type TownZoneRefs } from './town';
+import {
+  PLAZA_BOX_COLLIDERS,
+  PLAZA_CIRCLE_COLLIDERS,
+  PLAZA_POIS,
+  buildPlazaZone,
+  type PlazaZoneRefs,
+} from './plaza';
+import {
+  BEACH_BOX_COLLIDERS,
+  BEACH_CIRCLE_COLLIDERS,
+  BEACH_POIS,
+  buildBeachZone,
+  type BeachZoneRefs,
+} from './beach';
 import { FRIEND_LINES, getNpcScheduleTarget } from './npcBehavior';
 import {
   ISLAND_BOX_COLLIDERS,
@@ -123,7 +137,7 @@ export interface EngineCallbacks {
   onOpenNpcDialog: (npcId: NpcId, text: string, activityLabel?: string) => void;
   onNpcBubbles: (bubbles: { npcId: string; text: string; sx: number; sy: number }[]) => void;
   onOpenCafe: () => void;
-  onOpenFestival: () => void;
+  onOpenFestival: (overrideKind?: FestivalKind, isPractice?: boolean) => void;
   onOpenHeartEvent: (event: HeartEventDef) => void;
   onOpenHomeStation: (station: 'tv' | 'fridge' | 'kitchen' | 'cabinet') => void;
   onDaySummary: (summary: DailySummary) => void;
@@ -140,6 +154,8 @@ export class GameEngine {
   private textures: TextureBundle;
   private world: WorldRefs;
   private townZone: TownZoneRefs;
+  private plazaZone: PlazaZoneRefs;
+  private beachZone: BeachZoneRefs;
   private mineZone: MineZoneRefs;
   private reefZone: ReefZoneRefs;
   private homeInterior: HomeInteriorRefs;
@@ -240,6 +256,10 @@ export class GameEngine {
     this.world = buildIslandWorld(this.scene, this.textures, this.state.plots);
     this.townZone = buildTownZone(this.textures);
     this.scene.add(this.townZone.group);
+    this.plazaZone = buildPlazaZone(this.textures);
+    this.scene.add(this.plazaZone.group);
+    this.beachZone = buildBeachZone(this.textures);
+    this.scene.add(this.beachZone.group);
     this.mineZone = buildMineZone();
     this.scene.add(this.mineZone.group);
     this.reefZone = buildReefZone();
@@ -444,11 +464,37 @@ export class GameEngine {
         } else if (origin === 'maya_interior') {
           this.player.root.position.set(-7.1, 0, 7.4);
           this.player.root.rotation.y = 0;
+        } else if (origin === 'plaza') {
+          this.player.root.position.set(11.6, 0, 1.0);
+          this.player.root.rotation.y = -Math.PI / 2;
+        } else if (origin === 'beach') {
+          this.player.root.position.set(0, 0, 7.1);
+          this.player.root.rotation.y = Math.PI;
         } else {
           this.player.root.position.set(-10.2, 0, 1.0);
           this.player.root.rotation.y = Math.PI / 2;
-          this.cb.onToast('Selamat datang di Kota Karang! Masuk ke toko/kafe untuk berbelanja.', 'info');
+          this.cb.onToast('Selamat datang di Kota Karang! Timur ke Lapangan Kota, Selatan ke Tepi Pantai.', 'info');
         }
+      } else if (target === 'plaza') {
+        const fest = getFestivalForDay(this.state.day);
+        this.player.root.position.set(-9.4, 0, 0.8);
+        this.player.root.rotation.y = Math.PI / 2;
+        this.cb.onToast(
+          fest && fest.kind !== 'swim' && fest.kind !== 'fishing'
+            ? `🎉 ${fest.name}! Semua warga sudah berkumpul di Lapangan Kota. Dekati Panggung!`
+            : 'Lapangan Kota Karang — Tempat kumpul festival besar! Dekati Panggung untuk latihan lomba.',
+          fest && fest.kind !== 'swim' ? 'success' : 'info'
+        );
+      } else if (target === 'beach') {
+        const fest = getFestivalForDay(this.state.day);
+        this.player.root.position.set(0, 0, -5.6);
+        this.player.root.rotation.y = 0;
+        this.cb.onToast(
+          fest?.kind === 'swim'
+            ? '🏊 Festival Renang Pantai dimulai! Dekati dermaga/pelampung start untuk ikut lomba!'
+            : 'Tepi Pantai Karang — Santai di pasir putih atau coba Latihan Lomba Renang di dermaga!',
+          fest?.kind === 'swim' ? 'success' : 'info'
+        );
       } else if (target === 'home_interior') {
         this.syncHouseAndDecorations();
         this.player.root.position.set(0, 0, 1.95);
@@ -522,6 +568,8 @@ export class GameEngine {
   private applyZoneVisibility(): void {
     this.world.islandGroup.visible = this.zone === 'island';
     this.townZone.group.visible = this.zone === 'town';
+    this.plazaZone.group.visible = this.zone === 'plaza';
+    this.beachZone.group.visible = this.zone === 'beach';
     this.mineZone.group.visible = this.zone === 'mine';
     this.reefZone.group.visible = this.zone === 'reef';
     this.homeInterior.group.visible = this.zone === 'home_interior';
@@ -872,8 +920,15 @@ export class GameEngine {
       this.cb.onToast(`Acara ${fest.name} sudah kamu ikuti hari ini!`, 'info');
       return;
     }
-    // All 4 festivals now feature interactive Harvest Moon-style minigames!
-    this.cb.onOpenFestival();
+    if (fest.kind === 'swim' && this.zone !== 'beach') {
+      this.enterZone('beach');
+      return;
+    }
+    if (fest.kind !== 'swim' && fest.kind !== 'fishing' && this.zone !== 'plaza') {
+      this.enterZone('plaza');
+      return;
+    }
+    this.cb.onOpenFestival(fest.kind, false);
   }
 
   playMinigameSfx(kind: 'click' | 'coin' | 'harvest' | 'water' | 'splash' | 'bite' | 'error' | 'fanfare'): void {
@@ -928,17 +983,23 @@ export class GameEngine {
               { npcId: 'budi', score: 140 + jitter(2, 18) },
               { npcId: 'raka', score: 110 + jitter(3, 15) },
             ]
-          : kind === 'fishing'
+          : kind === 'swim'
             ? [
-                { npcId: 'maya', score: 168 + jitter(1, 18) },
-                { npcId: 'budi', score: 130 + jitter(2, 18) },
-                { npcId: 'raka', score: 95 + jitter(3, 17) },
+                { npcId: 'maya', score: 118 + jitter(1, 14) },
+                { npcId: 'raka', score: 102 + jitter(2, 12) },
+                { npcId: 'budi', score: 88 + jitter(3, 12) },
               ]
-            : [
-                { npcId: 'sari', score: 116 + jitter(1, 12) },
-                { npcId: 'budi', score: 96 + jitter(2, 10) },
-                { npcId: 'raka', score: 78 + jitter(3, 10) },
-              ];
+            : kind === 'fishing'
+              ? [
+                  { npcId: 'maya', score: 168 + jitter(1, 18) },
+                  { npcId: 'budi', score: 130 + jitter(2, 18) },
+                  { npcId: 'raka', score: 95 + jitter(3, 17) },
+                ]
+              : [
+                  { npcId: 'sari', score: 116 + jitter(1, 12) },
+                  { npcId: 'budi', score: 96 + jitter(2, 10) },
+                  { npcId: 'raka', score: 78 + jitter(3, 10) },
+                ];
 
     const board: { name: string; score: number; color: string; isPlayer?: boolean }[] = [
       ...rivalsBase.map((r) => ({
@@ -960,7 +1021,14 @@ export class GameEngine {
 
     let rewardText = '';
     if (isPractice) {
-      const hostNpc: NpcId = kind === 'fishing' ? 'maya' : kind === 'market' ? 'sari' : kind === 'harvest' ? 'budi' : 'raka';
+      const hostNpc: NpcId =
+        kind === 'fishing' || kind === 'swim'
+          ? 'maya'
+          : kind === 'market'
+            ? 'sari'
+            : kind === 'harvest'
+              ? 'budi'
+              : 'raka';
       if (this.state.practiceRewardDays[kind] !== this.state.day) {
         this.state.practiceRewardDays[kind] = this.state.day;
         this.state.gold += 15;
@@ -1001,6 +1069,14 @@ export class GameEngine {
       if (place === 1) this.state.items.pearl += 1;
       boostHearts(place === 1 ? 0.8 : place === 2 ? 0.6 : 0.4);
       rewardText = `${rank}! +${gold}g${place === 1 ? ' + 1 Mutiara Pulau' : ''} & hati semua warga naik!`;
+    } else if (kind === 'swim') {
+      const gold = place === 1 ? 500 : place === 2 ? 330 : place === 3 ? 240 : 160;
+      const stars = place === 1 ? 2 : place === 2 ? 1 : 0;
+      this.state.gold += gold;
+      this.state.totalEarnedAllTime += gold;
+      if (stars > 0) this.state.items.starfish += stars;
+      boostHearts(place === 1 ? 0.8 : place === 2 ? 0.6 : 0.4);
+      rewardText = `${rank}! +${gold}g${stars ? ` + ${stars} Bintang Laut` : ''} & hati semua warga naik!`;
     } else if (kind === 'fishing') {
       const gold = place === 1 ? 450 : place === 2 ? 290 : place === 3 ? 210 : 150;
       const ore = place === 1 ? 2 : place === 2 ? 1 : 0;
@@ -1196,6 +1272,14 @@ export class GameEngine {
       this.triggerTownAction();
       return;
     }
+    if (this.zone === 'plaza') {
+      this.triggerPlazaAction();
+      return;
+    }
+    if (this.zone === 'beach') {
+      this.triggerBeachAction();
+      return;
+    }
     if (this.zone === 'home_interior') {
       this.triggerHomeInteriorAction();
       return;
@@ -1300,6 +1384,14 @@ export class GameEngine {
       this.enterZone('island');
       return;
     }
+    if (pos.distanceTo(TOWN_POIS.eastGate) < 3.0) {
+      this.enterZone('plaza');
+      return;
+    }
+    if (pos.distanceTo(TOWN_POIS.southBeach) < 2.8) {
+      this.enterZone('beach');
+      return;
+    }
     if (pos.distanceTo(TOWN_POIS.mineEntrance) < 3.2) {
       this.enterZone('mine');
       return;
@@ -1327,6 +1419,66 @@ export class GameEngine {
     }
     for (const id of NPC_ORDER) {
       if (pos.distanceTo(this.getNpcRig(id).root.position) < 2.6) {
+        this.interactWithNpc(id);
+        return;
+      }
+    }
+    this.player.triggerSwing();
+  }
+
+  private openPlazaStageEvent(): void {
+    const fest = getFestivalForDay(this.state.day);
+    if (fest && fest.kind !== 'swim' && fest.kind !== 'fishing' && !this.state.festivalClaimedDays.includes(this.state.day)) {
+      this.cb.onOpenFestival(fest.kind, false);
+    } else {
+      const cycle: FestivalKind[] = ['market', 'harvest', 'lantern'];
+      const pick = cycle[(this.state.day - 1) % cycle.length];
+      this.cb.onOpenFestival(pick, true);
+    }
+  }
+
+  private openBeachSwimEvent(): void {
+    const fest = getFestivalForDay(this.state.day);
+    if (fest?.kind === 'swim' && !this.state.festivalClaimedDays.includes(this.state.day)) {
+      this.cb.onOpenFestival('swim', false);
+    } else {
+      this.cb.onOpenFestival('swim', true);
+    }
+  }
+
+  private triggerPlazaAction(): void {
+    const pos = this.player.root.position;
+    if (pos.distanceTo(PLAZA_POIS.westGate) < 2.8) {
+      this.enterZone('town');
+      return;
+    }
+    if (pos.distanceTo(PLAZA_POIS.stage) < 3.8) {
+      this.audio.playClick();
+      this.openPlazaStageEvent();
+      return;
+    }
+    for (const id of NPC_ORDER) {
+      if (pos.distanceTo(this.plazaZone.npcs[id].root.position) < 2.4) {
+        this.interactWithNpc(id);
+        return;
+      }
+    }
+    this.player.triggerSwing();
+  }
+
+  private triggerBeachAction(): void {
+    const pos = this.player.root.position;
+    if (pos.distanceTo(BEACH_POIS.northGate) < 2.8) {
+      this.enterZone('town');
+      return;
+    }
+    if (pos.distanceTo(BEACH_POIS.swimStart) < 3.6 || pos.distanceTo(BEACH_POIS.lifeguard) < 2.8) {
+      this.audio.playClick();
+      this.openBeachSwimEvent();
+      return;
+    }
+    for (const id of NPC_ORDER) {
+      if (pos.distanceTo(this.beachZone.npcs[id].root.position) < 2.4) {
         this.interactWithNpc(id);
         return;
       }
@@ -2013,6 +2165,8 @@ export class GameEngine {
 
     if (this.zone === 'town') {
       if (pos.distanceTo(TOWN_POIS.westBridge) < 3.0) return { kind: 'town_exit', label: '← Kembali ke Kebun', shortLabel: 'Kebun' };
+      if (pos.distanceTo(TOWN_POIS.eastGate) < 3.0) return { kind: 'enter_plaza', label: 'Masuk Lapangan Kota Karang →', shortLabel: 'Lapangan' };
+      if (pos.distanceTo(TOWN_POIS.southBeach) < 2.8) return { kind: 'enter_beach', label: 'Turun ke Tepi Pantai Karang ↓', shortLabel: 'Pantai' };
       if (pos.distanceTo(TOWN_POIS.mineEntrance) < 3.2) return { kind: 'mine_enter', label: 'Masuk Gua Tambang Karang', shortLabel: 'Tambang' };
       if (pos.distanceTo(TOWN_POIS.diveBuoy) < 3.2) return { kind: 'reef_enter', label: 'Menyelam ke Terumbu Karang', shortLabel: 'Selam' };
       if (pos.distanceTo(new THREE.Vector3(-6.8, 0, -3.2)) < 2.4) return { kind: 'enter_sari', label: 'Masuk ke Toko Bibit Sari', shortLabel: 'Masuk' };
@@ -2027,6 +2181,44 @@ export class GameEngine {
         }
       }
       return { kind: 'tool', label: '', shortLabel: 'Aksi' };
+    }
+
+    if (this.zone === 'plaza') {
+      if (pos.distanceTo(PLAZA_POIS.westGate) < 2.8) return { kind: 'town_exit', label: '← Kembali ke Kota Karang', shortLabel: 'Kota' };
+      if (pos.distanceTo(PLAZA_POIS.stage) < 3.8) {
+        const fest = getFestivalForDay(this.state.day);
+        const activeBig = fest && fest.kind !== 'swim' && fest.kind !== 'fishing' && !this.state.festivalClaimedDays.includes(this.state.day);
+        return {
+          kind: 'festival_stage',
+          label: activeBig ? `Mulai ${fest.name}!` : 'Panggung Festival (Latihan)',
+          shortLabel: activeBig ? 'Lomba!' : 'Latihan',
+        };
+      }
+      for (const id of NPC_ORDER) {
+        if (pos.distanceTo(this.plazaZone.npcs[id].root.position) < 2.4) {
+          return { kind: 'npc', label: `Bicara dengan ${NPCS[id].name}`, shortLabel: NPCS[id].name };
+        }
+      }
+      return { kind: 'none', label: '', shortLabel: 'Aksi' };
+    }
+
+    if (this.zone === 'beach') {
+      if (pos.distanceTo(BEACH_POIS.northGate) < 2.8) return { kind: 'town_exit', label: '↑ Kembali ke Kota Karang', shortLabel: 'Kota' };
+      if (pos.distanceTo(BEACH_POIS.swimStart) < 3.6 || pos.distanceTo(BEACH_POIS.lifeguard) < 2.8) {
+        const fest = getFestivalForDay(this.state.day);
+        const activeSwim = fest?.kind === 'swim' && !this.state.festivalClaimedDays.includes(this.state.day);
+        return {
+          kind: 'swim_start',
+          label: activeSwim ? 'Mulai Festival Renang Pantai!' : 'Lomba Renang Ombak (Latihan)',
+          shortLabel: activeSwim ? 'Renang!' : 'Latihan',
+        };
+      }
+      for (const id of NPC_ORDER) {
+        if (pos.distanceTo(this.beachZone.npcs[id].root.position) < 2.4) {
+          return { kind: 'npc', label: `Bicara dengan ${NPCS[id].name}`, shortLabel: NPCS[id].name };
+        }
+      }
+      return { kind: 'none', label: '', shortLabel: 'Aksi' };
     }
 
     if (this.zone === 'mine') {
@@ -2382,6 +2574,15 @@ export class GameEngine {
     (this.townZone.waterMesh.material as THREE.MeshStandardMaterial).color.set(waterHex);
     this.townZone.leafMats.forEach((m) => m.color.set(leafHex));
 
+    this.plazaZone.grassMat.color.set(grassHex);
+    this.plazaZone.sandMat.color.set(sandHex);
+    (this.plazaZone.waterMesh.material as THREE.MeshStandardMaterial).color.set(waterHex);
+    this.plazaZone.leafMats.forEach((m) => m.color.set(leafHex));
+
+    this.beachZone.sandMat.color.set(sandHex);
+    (this.beachZone.waterMesh.material as THREE.MeshStandardMaterial).color.set(waterHex);
+    this.beachZone.leafMats.forEach((m) => m.color.set(leafHex));
+
     this.world.seasonParticles.visible = true;
     this.world.seasonParticleMat.color.set(particleHex);
     this.world.seasonParticleMat.size = particleSize;
@@ -2394,6 +2595,8 @@ export class GameEngine {
     for (const bulb of this.world.lanternBulbs) bulb.emissiveIntensity = Math.min(1.6, lanternInt * 0.75 + 0.15);
     for (const light of this.townZone.lampLights) light.intensity = lanternInt;
     for (const bulb of this.townZone.lampBulbs) bulb.emissiveIntensity = Math.min(1.6, lanternInt * 0.75 + 0.15);
+    for (const light of this.plazaZone.lanternLights) light.intensity = Math.max(0.65, lanternInt);
+    for (const bulb of this.plazaZone.lanternBulbs) bulb.emissiveIntensity = Math.min(1.6, lanternInt * 0.75 + 0.35);
     (this.world.fireflies.material as THREE.PointsMaterial).opacity = fireflyOpacity;
     this.rainPoints.visible = rainy;
   }
@@ -2421,6 +2624,8 @@ export class GameEngine {
     if (this.zone === 'town') {
       const onDivePier = Math.abs(pos.x - -7.0) < 0.85 && pos.z > 7.2 && pos.z < 11.2;
       const onWestBridge = Math.abs(pos.z - 1.0) < 1.05 && pos.x < -12.0 && pos.x > -15.4;
+      const onEastBridge = Math.abs(pos.z - 1.0) < 1.05 && pos.x > 11.8 && pos.x < 15.2;
+      const onSouthPier = Math.abs(pos.x) < 1.15 && pos.z > 7.0 && pos.z < 11.0;
       if (onDivePier) {
         pos.x = THREE.MathUtils.clamp(pos.x, -7.75, -6.25);
         pos.z = THREE.MathUtils.clamp(pos.z, 7.2, 11.1);
@@ -2431,9 +2636,51 @@ export class GameEngine {
         pos.x = THREE.MathUtils.clamp(pos.x, -15.2, -12.0);
         return;
       }
+      if (onEastBridge) {
+        pos.z = THREE.MathUtils.clamp(pos.z, 0.05, 1.95);
+        pos.x = THREE.MathUtils.clamp(pos.x, 11.8, 15.0);
+        return;
+      }
+      if (onSouthPier) {
+        pos.x = THREE.MathUtils.clamp(pos.x, -1.0, 1.0);
+        pos.z = THREE.MathUtils.clamp(pos.z, 7.0, 10.8);
+        return;
+      }
       pos.x = THREE.MathUtils.clamp(pos.x, -12.9, 12.5);
       pos.z = THREE.MathUtils.clamp(pos.z, -7.6, 7.7);
       resolveAllColliders(pos, PLAYER_RADIUS, TOWN_BOX_COLLIDERS, TOWN_CIRCLE_COLLIDERS, 2);
+      return;
+    }
+
+    if (this.zone === 'plaza') {
+      const onWestBridge = Math.abs(pos.z - 0.8) < 1.1 && pos.x < -10.5 && pos.x > -13.8;
+      if (onWestBridge) {
+        pos.z = THREE.MathUtils.clamp(pos.z, -0.15, 1.75);
+        pos.x = THREE.MathUtils.clamp(pos.x, -13.5, -10.5);
+        return;
+      }
+      pos.x = THREE.MathUtils.clamp(pos.x, -10.9, 10.9);
+      pos.z = THREE.MathUtils.clamp(pos.z, -7.8, 7.6);
+      resolveAllColliders(pos, PLAYER_RADIUS, PLAZA_BOX_COLLIDERS, PLAZA_CIRCLE_COLLIDERS, 2);
+      return;
+    }
+
+    if (this.zone === 'beach') {
+      const onNorthBridge = Math.abs(pos.x) < 1.25 && pos.z < -6.4 && pos.z > -9.2;
+      const onSwimPier = Math.abs(pos.x) < 1.8 && pos.z > 1.2 && pos.z < 4.1;
+      if (onNorthBridge) {
+        pos.x = THREE.MathUtils.clamp(pos.x, -1.1, 1.1);
+        pos.z = THREE.MathUtils.clamp(pos.z, -9.0, -6.4);
+        return;
+      }
+      if (onSwimPier) {
+        pos.x = THREE.MathUtils.clamp(pos.x, -1.7, 1.7);
+        pos.z = THREE.MathUtils.clamp(pos.z, 1.2, 3.9);
+        return;
+      }
+      pos.x = THREE.MathUtils.clamp(pos.x, -11.4, 11.4);
+      pos.z = THREE.MathUtils.clamp(pos.z, -6.8, 2.05);
+      resolveAllColliders(pos, PLAYER_RADIUS, BEACH_BOX_COLLIDERS, BEACH_CIRCLE_COLLIDERS, 2);
       return;
     }
 
@@ -2607,6 +2854,59 @@ export class GameEngine {
         const rad = t * 1.15;
         d.position.set(Math.cos(a) * rad, 1.38 + Math.sin(t * Math.PI) * 0.72 - t * 0.95, Math.sin(a) * rad);
       });
+    } else if (this.zone === 'plaza') {
+      this.textures.water.offset.x += dt * 0.03;
+      this.textures.water.offset.y += dt * 0.02;
+      this.plazaZone.foamRing.scale.setScalar(1 + Math.sin(this.elapsed * 1.4) * 0.014);
+      this.plazaZone.palms.forEach((p, i) => {
+        p.rotation.z = Math.sin(this.elapsed * 1.1 + i * 0.9) * 0.03;
+      });
+      const fest = getFestivalForDay(this.state.day);
+      const isPlazaFest = fest !== null && fest.kind !== 'swim' && fest.kind !== 'fishing';
+      this.plazaZone.festivalBanner.visible = true;
+      (['sari', 'budi', 'maya', 'raka'] as NpcId[]).forEach((id, i) => {
+        const rig = this.plazaZone.npcs[id];
+        rig.root.visible = true;
+        rig.update(
+          dt,
+          this.elapsed + i * 0.4,
+          isPlazaFest ? 'festival' : 'fountain',
+          rig.root.position.x,
+          rig.root.position.z,
+          0,
+          this.player.root.position
+        );
+      });
+    } else if (this.zone === 'beach') {
+      this.textures.water.offset.x += dt * 0.042;
+      this.textures.water.offset.y += dt * 0.026;
+      this.beachZone.foamRing.scale.setScalar(1 + Math.sin(this.elapsed * 1.6) * 0.016);
+      this.beachZone.surfWave.position.z = 2.35 + Math.sin(this.elapsed * 1.7) * 0.42;
+      (this.beachZone.surfWave.material as THREE.MeshBasicMaterial).opacity = 0.56 + Math.sin(this.elapsed * 1.7) * 0.2;
+      this.beachZone.buoys.forEach((b, i) => {
+        b.position.y = -0.42 + Math.sin(this.elapsed * 2.2 + i * 0.7) * 0.08;
+      });
+      this.beachZone.palms.forEach((p, i) => {
+        p.rotation.z = Math.sin(this.elapsed * 1.2 + i * 0.8) * 0.038;
+      });
+      this.beachZone.fireGlow.intensity = 1.25 + Math.sin(this.elapsed * 8.5) * 0.25;
+      const isSwimFest = getFestivalForDay(this.state.day)?.kind === 'swim';
+      (['sari', 'budi', 'maya', 'raka'] as NpcId[]).forEach((id, i) => {
+        const rig = this.beachZone.npcs[id];
+        // Maya & Raka always hang out at the beach; Sari & Budi join on Festival Renang (or weekends/fest days!)
+        rig.root.visible = isSwimFest || id === 'maya' || id === 'raka';
+        if (rig.root.visible) {
+          rig.update(
+            dt,
+            this.elapsed + i * 0.5,
+            isSwimFest ? 'festival' : 'pier_watch',
+            rig.root.position.x,
+            rig.root.position.z,
+            0,
+            this.player.root.position
+          );
+        }
+      });
     } else if (this.zone === 'mine') {
       if (this.activeBubble) {
         this.activeBubble = null;
@@ -2741,6 +3041,20 @@ export class GameEngine {
         const desiredCam = new THREE.Vector3(target.x * 0.28, 8.2, 10.6);
         this.camera.position.lerp(desiredCam, Math.min(1, dt * 6));
         this.camera.lookAt(target.x * 0.28, 0.55, -0.3);
+      } else if (this.zone === 'plaza') {
+        const dist = 20.2;
+        const offsetX = Math.sin(this.cameraYaw) * dist;
+        const offsetZ = Math.cos(this.cameraYaw) * dist * 0.85;
+        const desiredCam = new THREE.Vector3(target.x * 0.45 + offsetX * 0.52, dist * 0.78, target.z * 0.5 + offsetZ);
+        this.camera.position.lerp(desiredCam, Math.min(1, dt * 6));
+        this.camera.lookAt(target.x * 0.38, 0.45, target.z * 0.45 - 0.3);
+      } else if (this.zone === 'beach') {
+        const dist = 21.0;
+        const offsetX = Math.sin(this.cameraYaw) * dist;
+        const offsetZ = Math.cos(this.cameraYaw) * dist * 0.88;
+        const desiredCam = new THREE.Vector3(target.x * 0.45 + offsetX * 0.5, dist * 0.76, target.z * 0.45 + offsetZ + 1.8);
+        this.camera.position.lerp(desiredCam, Math.min(1, dt * 6));
+        this.camera.lookAt(target.x * 0.42, 0.25, Math.max(0.6, target.z * 0.5 + 1.8));
       } else {
         const dist = this.zone === 'island' ? this.cameraDistance : this.zone === 'town' ? 17.5 : 13.0;
         const offsetX = Math.sin(this.cameraYaw) * dist;
@@ -2838,7 +3152,9 @@ export class GameEngine {
       this.timeAccum = 0;
       this.state.timeMinutes += 10;
       if (this.state.timeMinutes >= 23 * 60 + 50) this.state.timeMinutes = 23 * 60 + 50;
-      if (this.zone === 'island' || this.zone === 'town') this.updateAtmosphere();
+      if (this.zone === 'island' || this.zone === 'town' || this.zone === 'plaza' || this.zone === 'beach') {
+        this.updateAtmosphere();
+      }
     }
   }
 
@@ -2989,6 +3305,10 @@ export class GameEngine {
     switch (this.zone) {
       case 'town':
         return this.townZone.group;
+      case 'plaza':
+        return this.plazaZone.group;
+      case 'beach':
+        return this.beachZone.group;
       case 'mine':
         return this.mineZone.group;
       case 'reef':
@@ -3118,10 +3438,87 @@ export class GameEngine {
           }
         }
 
+        if (this.zone === 'plaza') {
+          if (data.kind === 'town_exit') {
+            this.moveTarget = PLAZA_POIS.westGate.clone();
+            this.pendingRadius = 1.6;
+            this.pendingInteract = () => this.enterZone('town');
+            return;
+          }
+          if (data.kind === 'festival_stage') {
+            const tx = PLAZA_POIS.stage.x;
+            const tz = PLAZA_POIS.stage.z + 1.0;
+            if (Math.hypot(this.player.root.position.x - tx, this.player.root.position.z - tz) < 3.6) {
+              this.audio.playClick();
+              this.openPlazaStageEvent();
+            } else {
+              this.moveTarget = new THREE.Vector3(tx, 0, tz);
+              this.pendingRadius = 2.0;
+              this.pendingInteract = () => {
+                this.audio.playClick();
+                this.openPlazaStageEvent();
+              };
+            }
+            return;
+          }
+          if (data.kind === 'npc' && data.npcId) {
+            const p = this.plazaZone.npcs[data.npcId].root.position;
+            this.moveTarget = new THREE.Vector3(p.x, 0, p.z + 1.1);
+            this.pendingRadius = 1.4;
+            this.pendingInteract = () => this.interactWithNpc(data.npcId!);
+            return;
+          }
+        }
+
+        if (this.zone === 'beach') {
+          if (data.kind === 'town_exit') {
+            this.moveTarget = BEACH_POIS.northGate.clone();
+            this.pendingRadius = 1.6;
+            this.pendingInteract = () => this.enterZone('town');
+            return;
+          }
+          if (data.kind === 'swim_start') {
+            const tx = BEACH_POIS.swimStart.x;
+            const tz = BEACH_POIS.swimStart.z - 0.5;
+            if (Math.hypot(this.player.root.position.x - tx, this.player.root.position.z - tz) < 3.4) {
+              this.audio.playClick();
+              this.openBeachSwimEvent();
+            } else {
+              this.moveTarget = new THREE.Vector3(tx, 0, tz);
+              this.pendingRadius = 2.0;
+              this.pendingInteract = () => {
+                this.audio.playClick();
+                this.openBeachSwimEvent();
+              };
+            }
+            return;
+          }
+          if (data.kind === 'npc' && data.npcId) {
+            const p = this.beachZone.npcs[data.npcId].root.position;
+            this.moveTarget = new THREE.Vector3(p.x, 0, p.z + 1.1);
+            this.pendingRadius = 1.4;
+            this.pendingInteract = () => this.interactWithNpc(data.npcId!);
+            return;
+          }
+        }
+
         if (this.zone === 'town') {
           if (data.kind === 'town_exit') {
             this.moveTarget = TOWN_POIS.westBridge.clone();
+            this.pendingRadius = 1.6;
             this.pendingInteract = () => this.enterZone('island');
+            return;
+          }
+          if (data.kind === 'plaza_enter') {
+            this.moveTarget = TOWN_POIS.eastGate.clone();
+            this.pendingRadius = 1.8;
+            this.pendingInteract = () => this.enterZone('plaza');
+            return;
+          }
+          if (data.kind === 'beach_enter') {
+            this.moveTarget = TOWN_POIS.southBeach.clone();
+            this.pendingRadius = 1.8;
+            this.pendingInteract = () => this.enterZone('beach');
             return;
           }
           if (data.kind === 'mine_enter') {

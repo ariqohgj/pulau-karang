@@ -26,6 +26,8 @@ export const TOWN_POIS = {
   diveCenter: new THREE.Vector3(-7.0, 0, 5.4),
   mayaNpc: new THREE.Vector3(-5.0, 0, 6.2),
   diveBuoy: new THREE.Vector3(-7.0, 0, 10.6),
+  eastGate: new THREE.Vector3(12.8, 0, 1.0),
+  southBeach: new THREE.Vector3(0, 0, 8.8),
 };
 
 export interface TownZoneRefs {
@@ -163,8 +165,8 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
   const ewRoad = new THREE.Mesh(new THREE.BoxGeometry(27.2, 0.065, 2.75), cobbleMat);
   ewRoad.position.set(-0.2, 0.0, 1.0);
   ewRoad.receiveShadow = true;
-  const nsRoad = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.065, 16.0), cobbleMat);
-  nsRoad.position.set(0, 0.0, -1.0);
+  const nsRoad = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.065, 19.2), cobbleMat);
+  nsRoad.position.set(0, 0.0, 0.4);
   nsRoad.receiveShadow = true;
   group.add(ewRoad, nsRoad);
 
@@ -199,6 +201,63 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
   bridgeHit.userData = { kind: 'town_exit' };
   bridge.add(bridgeHit);
   group.add(bridge);
+
+  // East Festival Bridge & Arch to Lapangan Kota ("Lapangan →")
+  const plazaBridge = new THREE.Group();
+  plazaBridge.position.set(14.2, -0.04, 1.0);
+  const pbDeck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.24, 3.0), trimMat);
+  pbDeck.receiveShadow = true;
+  pbDeck.castShadow = true;
+  plazaBridge.add(pbDeck);
+  [-1.38, 1.38].forEach((bz) => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.14, 0.14), trimMat);
+    rail.position.set(0, 0.68, bz);
+    plazaBridge.add(rail);
+    const archPost = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.8, 7), trimMat);
+    archPost.position.set(-1.1, 1.4, bz);
+    plazaBridge.add(archPost);
+  });
+  const archBeam = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.34, 3.15),
+    new THREE.MeshStandardMaterial({ color: 0xe05a47, roughness: 0.55 })
+  );
+  archBeam.position.set(-1.1, 2.75, 0);
+  plazaBridge.add(archBeam);
+  const plazaHit = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.2, 3.6), new THREE.MeshBasicMaterial({ visible: false }));
+  plazaHit.position.y = 1.2;
+  plazaHit.userData = { kind: 'plaza_enter' };
+  plazaBridge.add(plazaHit);
+  group.add(plazaBridge);
+
+  // South Wooden Boardwalk Pier to Tepi Pantai Karang ("Pantai ↓")
+  const beachPier = new THREE.Group();
+  beachPier.position.set(0, -0.02, 10.1);
+  const bpDeck = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 3.6), trimMat);
+  bpDeck.receiveShadow = true;
+  bpDeck.castShadow = true;
+  beachPier.add(bpDeck);
+  [-1.48, 1.48].forEach((bx) => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 3.6), trimMat);
+    rail.position.set(bx, 0.68, 0);
+    beachPier.add(rail);
+    [-1.4, 1.4].forEach((bz) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.86, 0.18), trimMat);
+      p.position.set(bx, 0.36, bz);
+      beachPier.add(p);
+    });
+  });
+  const beachSign = new THREE.Mesh(
+    new THREE.BoxGeometry(1.15, 0.46, 0.12),
+    new THREE.MeshStandardMaterial({ color: 0x3ec6e8, roughness: 0.5 })
+  );
+  beachSign.position.set(1.85, 1.35, -1.4);
+  const beachSignPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.5, 0.14), trimMat);
+  beachSignPost.position.set(1.85, 0.75, -1.4);
+  const beachHit = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.8, 4.0), new THREE.MeshBasicMaterial({ visible: false }));
+  beachHit.position.y = 0.9;
+  beachHit.userData = { kind: 'beach_enter' };
+  beachPier.add(beachSign, beachSignPost, beachHit);
+  group.add(beachPier);
 
   // Sculpted Central Town Fountain ("Alun-alun Karang")
   const fountainBuilt = createSculptedFountain();

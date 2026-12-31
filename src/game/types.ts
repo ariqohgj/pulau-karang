@@ -30,6 +30,8 @@ export type ToolId =
 export type ZoneId =
   | 'island'
   | 'town'
+  | 'plaza'
+  | 'beach'
   | 'mine'
   | 'reef'
   | 'home_interior'
@@ -108,7 +110,7 @@ export interface HouseUpgradeDef {
   description: string;
 }
 
-export type FestivalKind = 'market' | 'harvest' | 'fishing' | 'lantern';
+export type FestivalKind = 'market' | 'harvest' | 'swim' | 'fishing' | 'lantern';
 
 export interface FestivalDef {
   seasonDay: number;
@@ -268,6 +270,10 @@ export type ContextActionKind =
   | 'animal'
   | 'feed_trough'
   | 'festival'
+  | 'festival_stage'
+  | 'swim_start'
+  | 'enter_plaza'
+  | 'enter_beach'
   | 'town_enter'
   | 'town_exit'
   | 'cafe'
