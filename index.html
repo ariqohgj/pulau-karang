@@ -6,13 +6,19 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#32acc6" />
+    <meta name="theme-color" content="#289db5" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2332acc6'/%3E%3Ccircle cx='32' cy='24' r='12' fill='%23ffd44f'/%3E%3Cpath d='M10 44c8-6 36-6 44 0-5 10-39 10-44 0z' fill='%23f4d9a6'/%3E%3Cpath d='M18 41c6-8 22-8 28 0-8 2-20 2-28 0z' fill='%236ec460'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23289db5'/%3E%3Ccircle cx='32' cy='24' r='12' fill='%23ffd44f'/%3E%3Cpath d='M10 44c8-6 36-6 44 0-5 10-39 10-44 0z' fill='%23f4d9a6'/%3E%3Cpath d='M18 41c6-8 22-8 28 0-8 2-20 2-28 0z' fill='%2359b854'/%3E%3C/svg%3E"
     />
     <meta
       name="description"
@@ -33,8 +39,9 @@
       <section id="title-screen" class="title-screen" aria-label="Layar Mulai Pulau Karang">
         <div class="title-card">
           <div class="title-crest" aria-hidden="true"></div>
+          <p class="title-kicker">Cozy Island Farm · 3D</p>
           <h1 class="title-heading">Pulau Karang</h1>
-          <p class="title-subtitle">Berkebun santai di pulau tropis cerah</p>
+          <p class="title-subtitle">Berkebun santai, berteman akrab, &amp; jelajahi laut tropis</p>
           <div class="title-actions">
             <button id="btn-start" class="btn-primary btn-lg" type="button">
               Mulai Bertani
@@ -43,9 +50,17 @@
               Lanjutkan
             </button>
           </div>
-          <div class="title-controls-hint">
-            <span><strong>PC:</strong> WASD jalan • Klik / Spasi aksi • 1–7 alat</span>
-            <span><strong>HP:</strong> Joystick / Ketuk tanah &amp; tombol aksi</span>
+          <div class="title-controls-hint" aria-label="Panduan Kontrol">
+            <div class="hint-row">
+              <span class="hint-plat">PC</span>
+              <kbd>WASD</kbd><span>Jalan</span>
+              <kbd>Klik / Spasi</kbd><span>Aksi</span>
+              <kbd>1–7</kbd><span>Alat</span>
+            </div>
+            <div class="hint-row">
+              <span class="hint-plat">HP</span>
+              <span>Joystick kiri / ketuk tanah &amp; tombol aksi kanan</span>
+            </div>
           </div>
         </div>
       </section>
@@ -54,30 +69,75 @@
       <div id="hud" class="hud hidden">
         <!-- Top Bar -->
         <header class="hud-top">
-          <div class="hud-cluster">
-            <button class="glass-pill day-pill day-pill-btn" id="hud-clock-card" type="button" title="Buka Kalender Musim">
-              <span id="weather-icon" class="icon-slot icon-md" aria-hidden="true"></span>
-              <div class="day-text">
-                <strong id="hud-day">Semi · Hari 1</strong>
-                <span id="hud-time">06:30</span>
+          <div class="hud-top-left">
+            <div class="hud-cluster">
+              <button class="glass-pill day-pill day-pill-btn" id="hud-clock-card" type="button" title="Buka Kalender Musim">
+                <span class="day-icon-wrap">
+                  <span id="weather-icon" class="icon-slot icon-sm" aria-hidden="true"></span>
+                </span>
+                <div class="day-text">
+                  <strong id="hud-day">Semi · Hari 1</strong>
+                  <span id="hud-time">06:30</span>
+                </div>
+              </button>
+              <div class="glass-pill gold-pill" id="hud-gold-card" title="Total Emas">
+                <span class="gold-icon-wrap">
+                  <span id="gold-icon" class="icon-slot icon-xs" aria-hidden="true"></span>
+                </span>
+                <strong id="hud-gold">150g</strong>
               </div>
-            </button>
-            <div class="glass-pill gold-pill" id="hud-gold-card" title="Total Emas">
-              <span id="gold-icon" class="icon-slot icon-sm" aria-hidden="true"></span>
-              <strong id="hud-gold">150g</strong>
             </div>
+
+            <!-- Zone Travel Tray (neatly grouped inside one ribbon) -->
+            <nav id="zone-bar" class="zone-bar" aria-label="Navigasi Zona">
+              <div class="zone-tray">
+                <button id="btn-zone-town" class="zone-chip zone-exit" type="button" title="Pergi ke Kota Karang">
+                  <span id="town-chip-icon" class="icon-slot icon-xs"></span>
+                  <span>Kota Karang</span>
+                </button>
+                <button id="btn-zone-exit" class="zone-chip zone-exit hidden" type="button">
+                  <span id="exit-chip-label">← Kebun</span>
+                </button>
+                <button id="btn-zone-mine" class="zone-chip hidden" type="button" title="Masuk Gua Tambang">
+                  <span id="mine-chip-icon" class="icon-slot icon-xs"></span>
+                  <span>Tambang</span>
+                </button>
+                <button id="btn-zone-reef" class="zone-chip hidden" type="button" title="Menyelam Terumbu Karang">
+                  <span id="reef-chip-icon" class="icon-slot icon-xs"></span>
+                  <span id="reef-chip-label">Selam 0%</span>
+                </button>
+                <button id="btn-zone-plaza" class="zone-chip hidden" type="button" title="Lapangan Kota Karang">
+                  <span id="plaza-chip-icon" class="icon-slot icon-xs"></span>
+                  <span>Lapangan</span>
+                </button>
+                <button id="btn-zone-beach" class="zone-chip hidden" type="button" title="Tepi Pantai Karang">
+                  <span id="beach-chip-icon" class="icon-slot icon-xs"></span>
+                  <span>Pantai</span>
+                </button>
+                <button id="btn-zone-cafe" class="zone-chip hidden" type="button" title="Kafe Kelapa">
+                  <span id="cafe-chip-icon" class="icon-slot icon-xs"></span>
+                  <span>Kafe</span>
+                </button>
+              </div>
+              <button id="btn-festival" class="zone-chip festival-chip hidden" type="button">
+                <span id="fest-chip-icon" class="icon-slot icon-xs"></span>
+                <span id="fest-chip-label">Festival!</span>
+              </button>
+            </nav>
           </div>
 
           <div class="hud-cluster hud-cluster-right">
             <div class="glass-pill stamina-pill" title="Stamina">
-              <span id="energy-icon" class="icon-slot icon-xs" aria-hidden="true"></span>
+              <span class="energy-icon-wrap">
+                <span id="energy-icon" class="icon-slot icon-xs" aria-hidden="true"></span>
+              </span>
               <div class="stamina-track">
                 <div id="stamina-fill" class="stamina-fill"></div>
               </div>
               <span id="hud-stamina" class="stamina-num">100</span>
             </div>
 
-            <div class="hud-icon-group">
+            <div class="hud-icon-group" role="toolbar" aria-label="Menu Cepat">
               <button id="btn-bag" class="icon-btn" type="button" title="Tas (B)" aria-label="Buka Tas">
                 <span id="bag-btn-icon" class="icon-slot icon-sm"></span>
               </button>
@@ -90,47 +150,13 @@
               <button id="btn-camera" class="icon-btn" type="button" title="Putar Kamera (C)" aria-label="Putar Kamera">
                 <span id="camera-btn-icon" class="icon-slot icon-sm"></span>
               </button>
+              <span class="dock-sep" aria-hidden="true"></span>
               <button id="btn-sleep-quick" class="icon-btn sleep-btn" type="button" title="Masuk Rumah / Tidur" aria-label="Masuk Rumah atau Tidur">
                 <span id="sleep-btn-icon" class="icon-slot icon-sm"></span>
               </button>
             </div>
           </div>
         </header>
-
-        <!-- Zone & Festival Floating Shortcut Pill -->
-        <div id="zone-bar" class="zone-bar">
-          <button id="btn-zone-town" class="zone-chip zone-exit" type="button" title="Pergi ke Kota Karang">
-            <span id="town-chip-icon" class="icon-slot icon-xs"></span>
-            <span>Kota Karang</span>
-          </button>
-          <button id="btn-zone-exit" class="zone-chip zone-exit hidden" type="button">
-            <span id="exit-chip-label">← Kebun</span>
-          </button>
-          <button id="btn-zone-mine" class="zone-chip" type="button" title="Masuk Gua Tambang">
-            <span id="mine-chip-icon" class="icon-slot icon-xs"></span>
-            <span>Tambang</span>
-          </button>
-          <button id="btn-zone-reef" class="zone-chip" type="button" title="Menyelam Terumbu Karang">
-            <span id="reef-chip-icon" class="icon-slot icon-xs"></span>
-            <span id="reef-chip-label">Selam 0%</span>
-          </button>
-          <button id="btn-zone-plaza" class="zone-chip hidden" type="button" title="Lapangan Kota Karang">
-            <span id="plaza-chip-icon" class="icon-slot icon-xs"></span>
-            <span>Lapangan</span>
-          </button>
-          <button id="btn-zone-beach" class="zone-chip hidden" type="button" title="Tepi Pantai Karang">
-            <span id="beach-chip-icon" class="icon-slot icon-xs"></span>
-            <span>Pantai</span>
-          </button>
-          <button id="btn-zone-cafe" class="zone-chip hidden" type="button" title="Kafe Kelapa">
-            <span id="cafe-chip-icon" class="icon-slot icon-xs"></span>
-            <span>Kafe</span>
-          </button>
-          <button id="btn-festival" class="zone-chip festival-chip hidden" type="button">
-            <span id="fest-chip-icon" class="icon-slot icon-xs"></span>
-            <span id="fest-chip-label">Festival!</span>
-          </button>
-        </div>
 
         <!-- Fishing mini-game indicator -->
         <div id="fishing-banner" class="fishing-banner hidden" role="status" aria-live="assertive">
@@ -185,13 +211,19 @@
         </section>
 
         <!-- Bag / Relations / Festival Modal -->
-        <section id="bag-modal" class="modal-card hidden" role="dialog" aria-modal="true" aria-labelledby="bag-title">
+        <section id="bag-modal" class="modal-card modal-wide hidden" role="dialog" aria-modal="true" aria-labelledby="bag-title">
           <div class="modal-header">
             <div>
               <h2 id="bag-title">Tas, Warga &amp; Festival</h2>
-              <p class="modal-subtitle">Hasil panen, pertemanan warga, dan jadwal festival</p>
+              <p class="modal-subtitle">Pantau panen, pertemanan warga, ternak, &amp; koleksi</p>
             </div>
             <button id="btn-close-bag" class="btn-close" type="button" aria-label="Tutup">×</button>
+          </div>
+          <div class="modal-tabs bag-tabs" role="tablist" aria-label="Kategori Tas">
+            <button class="tab-btn active" type="button" role="tab" data-bag-tab="overview">Ringkasan</button>
+            <button class="tab-btn" type="button" role="tab" data-bag-tab="items">Isi Tas</button>
+            <button class="tab-btn" type="button" role="tab" data-bag-tab="villagers">Warga ♥</button>
+            <button class="tab-btn" type="button" role="tab" data-bag-tab="animals">Ternak</button>
           </div>
           <div id="bag-content" class="modal-body"></div>
           <div class="modal-footer">
@@ -200,11 +232,15 @@
           </div>
         </section>
 
-        <!-- NPC Dialogue Modal -->
+        <!-- NPC Dialogue Modal (Cozy visual-novel bottom bar!) -->
         <section id="dialog-modal" class="dialog-card hidden" role="dialog" aria-modal="true" aria-labelledby="dialog-name">
-          <div class="dialog-avatar" id="dialog-avatar">S</div>
+          <div class="dialog-portrait-wrap">
+            <div class="dialog-avatar" id="dialog-avatar">S</div>
+          </div>
           <div class="dialog-content">
-            <h3 id="dialog-name">Sari</h3>
+            <div class="dialog-head-row">
+              <h3 id="dialog-name">Sari</h3>
+            </div>
             <p id="dialog-text"></p>
             <div class="dialog-actions" id="dialog-actions"></div>
           </div>
@@ -279,11 +315,11 @@
         </section>
 
         <!-- Wedding Ceremony Modal (Bulu Biru Karang) -->
-        <section id="wedding-modal" class="modal-card summary-card hidden" role="dialog" aria-modal="true" aria-labelledby="wedding-title">
-          <div class="summary-badge" id="wedding-badge" style="background:linear-gradient(135deg,#ffe4e6,#fecdd3);color:#be123c;font-size:1.8rem;">💍</div>
+        <section id="wedding-modal" class="modal-card summary-card wedding-card hidden" role="dialog" aria-modal="true" aria-labelledby="wedding-title">
+          <div class="summary-badge wedding-badge" id="wedding-badge" aria-hidden="true">💍</div>
           <h2 id="wedding-title">Selamat Menikah!</h2>
           <p id="wedding-subtitle" class="modal-subtitle">Upacara di Lapangan Kota Karang</p>
-          <div id="wedding-body" class="summary-body"></div>
+          <div id="wedding-body" class="summary-body wedding-body"></div>
           <div class="summary-actions">
             <button id="btn-wedding-done" class="btn-primary btn-lg" type="button">Rayakan Bersama Warga!</button>
           </div>

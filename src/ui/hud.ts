@@ -47,11 +47,13 @@ import { ITEM_ICONS, TOOL_ICONS, UI_ICONS } from './icons';
 import { getMinigameIntro, mountFestivalMinigame } from './minigames';
 
 type ShopTab = 'buy' | 'sell' | 'upgrade' | 'animals' | 'decor';
+type BagTab = 'overview' | 'items' | 'villagers' | 'animals';
 
 export class HudController {
   private engine: GameEngine;
   private latest: HudSnapshot | null = null;
   private activeShopTab: ShopTab = 'buy';
+  private activeBagTab: BagTab = 'overview';
   private cleanupMinigame: (() => void) | null = null;
 
   private titleScreen = document.getElementById('title-screen')!;
@@ -153,7 +155,7 @@ export class HudController {
   }
 
   private mountStaticIcons(): void {
-    document.querySelector('.title-crest')!.innerHTML = `<span class="icon-slot icon-lg" style="color:#fffdf6">${UI_ICONS.sun}</span>`;
+    document.querySelector('.title-crest')!.innerHTML = `<span class="icon-slot icon-lg">${UI_ICONS.sun}</span>`;
     document.getElementById('gold-icon')!.innerHTML = UI_ICONS.coin;
     document.getElementById('energy-icon')!.innerHTML = UI_ICONS.energy;
     document.getElementById('bag-btn-icon')!.innerHTML = UI_ICONS.bag;
@@ -270,6 +272,13 @@ export class HudController {
     document.getElementById('tab-upgrade')!.addEventListener('click', () => this.switchShopTab('upgrade'));
     document.getElementById('tab-animals')!.addEventListener('click', () => this.switchShopTab('animals'));
     document.getElementById('tab-decor')!.addEventListener('click', () => this.switchShopTab('decor'));
+
+    this.bagModal.querySelectorAll('[data-bag-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activeBagTab = (btn as HTMLButtonElement).dataset.bagTab as BagTab;
+        this.renderBag();
+      });
+    });
 
     this.modalBackdrop.addEventListener('click', (e) => {
       if (
@@ -743,135 +752,195 @@ export class HudController {
     }
   }
 
-  openBag(): void {
+  openBag(tab?: BagTab): void {
     if (!this.latest) return;
-    const s = this.latest;
+    if (tab) this.activeBagTab = tab;
     this.closeAllInnerModals();
     this.modalBackdrop.classList.remove('hidden');
     this.bagModal.classList.remove('hidden');
     this.engine.setPaused(true);
+    this.renderBag();
+  }
+
+  private renderBag(): void {
+    if (!this.latest) return;
+    const s = this.latest;
+
+    this.bagModal.querySelectorAll('[data-bag-tab]').forEach((el) => {
+      const btn = el as HTMLButtonElement;
+      btn.classList.toggle('active', btn.dataset.bagTab === this.activeBagTab);
+    });
 
     const ownedItems = (Object.keys(s.items) as ItemId[]).filter((id) => s.items[id] > 0);
     const seedList = CROP_ORDER.filter((id) => s.seeds[id] > 0);
 
-    const stats = `<div class="stats-strip-4">
-      <div class="stat-box"><strong>${s.totalHarvested}</strong><span>Total Panen</span></div>
-      <div class="stat-box"><strong>${s.fishCaught}</strong><span>Ikan Didapat</span></div>
-      <div class="stat-box"><strong>${s.reefHealthPct}%</strong><span>Terumbu Karang</span></div>
-      <div class="stat-box"><strong>${s.totalEarnedAllTime}g</strong><span>Total Emas</span></div>
-    </div>`;
+    if (this.activeBagTab === 'overview') {
+      const stats = `<div class="stats-strip-4">
+        <div class="stat-box"><strong>${s.totalHarvested}</strong><span>Total Panen</span></div>
+        <div class="stat-box"><strong>${s.fishCaught}</strong><span>Ikan Didapat</span></div>
+        <div class="stat-box"><strong>${s.reefHealthPct}%</strong><span>Terumbu Karang</span></div>
+        <div class="stat-box"><strong>${s.totalEarnedAllTime}g</strong><span>Total Emas</span></div>
+      </div>`;
 
-    const festHtml = s.currentFestival
-      ? `<div class="shop-row fest-card">
-          <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
-          <div class="shop-row-info">
-            <strong>Hari Ini: ${s.currentFestival.name}!</strong>
-            <span>${s.currentFestival.description}</span>
-          </div>
-          <div class="shop-row-actions">
-            ${s.festivalClaimed ? `<button type="button" class="btn-ghost" disabled>Selesai</button>` : `<button type="button" class="btn-primary" id="bag-claim-fest">Rayakan!</button>`}
-            <button type="button" class="btn-ghost" id="bag-open-cal">Kalender</button>
-          </div>
-        </div>`
-      : `<div class="shop-row">
-          <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
-          <div class="shop-row-info">
-            <strong>Festival Berikutnya: ${s.nextFestivalName}</strong>
-            <span>Hari ke-${s.nextFestivalDay} musim ${s.seasonName} (sekarang Hari ${s.seasonDay})</span>
-          </div>
-          <div class="shop-row-actions">
-            <button type="button" class="btn-secondary" id="bag-open-cal">Kalender</button>
-          </div>
-        </div>`;
-
-    const romBadge = s.spouseId
-      ? `<div class="shop-row fest-card"><div class="shop-row-info"><strong>Menikah dengan ${NPCS[s.spouseId].name} ♥</strong><span>Menikah sejak Hari ${s.weddingDay} • Pasanganmu menunggumu di rumah!</span></div></div>`
-      : s.hasBlueFeather || s.hasBouquet
-        ? `<div class="shop-row"><div class="shop-row-info"><strong>Hadiah Spesial di Tas:</strong><span>${s.hasBouquet ? 'Kalung Kerang (Pacaran ≥4♥)' : ''}${s.hasBouquet && s.hasBlueFeather ? ' • ' : ''}${s.hasBlueFeather ? 'Bulu Biru Karang (Menikah ≥8♥)' : ''}</span></div></div>`
-        : '';
-
-    const npcsHtml =
-      `<div class="section-label">Pertemanan &amp; Afeksi Warga (0–${MAX_NPC_HEARTS}♥)</div>` +
-      romBadge +
-      NPC_ORDER.map((id) => {
-        const npc = NPCS[id];
-        const hearts = s.npcHearts[id];
-        const filled = Math.floor(hearts);
-        const stage = getRelationshipStage(hearts, s.datingNpcId === id, s.spouseId === id);
-        const badges: string[] = [];
-        if (s.todayBirthdayNpc === id) badges.push('🎂 Ultah!');
-        if (s.availableHeartEventNpcIds.includes(id)) badges.push('★ Event Siap!');
-        const badgeText = badges.length > 0 ? ` <span class="activity-badge" style="margin:0 0 0 4px;">${badges.join(' • ')}</span>` : '';
-        return `<div class="shop-row">
-          <div class="shop-row-icon" style="background:${npc.color};color:#fff;font-weight:800">${npc.name[0]}</div>
-          <div class="shop-row-info">
-            <strong>${npc.name} · ${npc.role} <span style="display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;font-size:0.65rem;font-weight:800;color:${stage.color};background:${stage.bg};">${stage.label}</span>${badgeText}</strong>
-            <span class="heart-row" style="color:${stage.color};font-size:0.8rem;">${'♥'.repeat(filled)}${'♡'.repeat(MAX_NPC_HEARTS - filled)} (${hearts}/${MAX_NPC_HEARTS})</span>
-            <span>Suka: ${npc.favorites.map((f) => ITEMS[f].name).join(', ')}</span>
-          </div>
-        </div>`;
-      }).join('');
-
-    const aniHtml =
-      `<div class="section-label">Ternak (${s.animals.length}/6)</div>` +
-      s.animals
-        .map(
-          (a) => `<div class="shop-row">
-            <div class="shop-row-icon"><span class="icon-slot icon-md">${a.kind === 'chicken' ? UI_ICONS.chicken : UI_ICONS.cow}</span></div>
+      const festHtml = s.currentFestival
+        ? `<div class="shop-row fest-card">
+            <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
             <div class="shop-row-info">
-              <strong>${a.name} (${ANIMAL_DEFS[a.kind].name})</strong>
-              <span>${a.produceReady ? 'Hasil siap diambil!' : 'Sudah/belum makan hari ini'} • ♥ ${a.hearts}/5</span>
+              <strong>Hari Ini: ${s.currentFestival.name}!</strong>
+              <span>${s.currentFestival.description}</span>
+            </div>
+            <div class="shop-row-actions">
+              ${s.festivalClaimed ? `<button type="button" class="btn-ghost" disabled>Selesai</button>` : `<button type="button" class="btn-primary" id="bag-claim-fest">Rayakan!</button>`}
+              <button type="button" class="btn-ghost" id="bag-open-cal">Kalender</button>
             </div>
           </div>`
-        )
-        .join('');
+        : `<div class="shop-row">
+            <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
+            <div class="shop-row-info">
+              <strong>Festival Berikutnya: ${s.nextFestivalName}</strong>
+              <span>Hari ke-${s.nextFestivalDay} musim ${s.seasonName} (sekarang Hari ${s.seasonDay})</span>
+            </div>
+            <div class="shop-row-actions">
+              <button type="button" class="btn-secondary" id="bag-open-cal">Kalender</button>
+            </div>
+          </div>`;
 
-    const shipCard =
-      s.shippedTodayCount > 0
-        ? `<div class="shop-row"><div class="shop-row-info"><strong>Kotak Kirim Hari Ini: ${s.shippedTodayCount} barang</strong><span>Akan dicairkan +${s.shippedTodayValue}g saat tidur (termasuk +10%).</span></div></div>`
-        : '';
+      const romBadge = s.spouseId
+        ? `<div class="shop-row romance-card">
+            <div class="shop-row-icon npc-avatar-tile" style="background:${NPCS[s.spouseId].color}">${NPCS[s.spouseId].name[0]}</div>
+            <div class="shop-row-info">
+              <strong>Menikah dengan ${NPCS[s.spouseId].name} ♥</strong>
+              <span>Menikah sejak Hari ${s.weddingDay} • Pasanganmu menunggumu di rumah!</span>
+            </div>
+          </div>`
+        : s.hasBlueFeather || s.hasBouquet
+          ? `<div class="shop-row romance-card">
+              <div class="shop-row-info">
+                <strong>Hadiah Spesial di Tas</strong>
+                <span>${s.hasBouquet ? 'Kalung Kerang (Pacaran ≥4♥)' : ''}${s.hasBouquet && s.hasBlueFeather ? ' • ' : ''}${s.hasBlueFeather ? 'Bulu Biru Karang (Menikah ≥8♥)' : ''}</span>
+              </div>
+            </div>`
+          : '';
 
-    const itemsHtml =
-      `<div class="section-label">Isi Tas</div>` +
-      (ownedItems.length > 0
-        ? ownedItems
-            .map(
-              (id) => `<div class="shop-row">
-                <div class="shop-row-icon"><span class="icon-slot icon-md">${ITEM_ICONS[id]}</span></div>
-                <div class="shop-row-info">
-                  <strong>${ITEMS[id].name} ×${s.items[id]}</strong>
-                  <span>Nilai jual ${getEffectiveSellPrice(id, s.day, false)}g / pcs</span>
-                </div>
-              </div>`
-            )
-            .join('')
-        : `<div class="shop-row"><div class="shop-row-info"><strong>Tas barang kosong</strong><span>Panen, tambang, selam, atau ambil hasil ternak!</span></div></div>`);
+      const shipCard =
+        s.shippedTodayCount > 0
+          ? `<div class="shop-row"><div class="shop-row-info"><strong>Kotak Kirim Hari Ini: ${s.shippedTodayCount} barang</strong><span>Akan dicairkan +${s.shippedTodayValue}g saat tidur (termasuk +10%).</span></div></div>`
+          : '';
 
-    const seedsHtml = seedList
-      .map(
-        (id) => `<div class="shop-row">
-          <div class="shop-row-icon"><span class="icon-slot icon-md">${ITEM_ICONS[id]}</span></div>
-          <div class="shop-row-info">
-            <strong>Bibit ${CROPS[id].name}</strong>
-            <span>Tersisa ${s.seeds[id]} kantong</span>
-          </div>
-          <button type="button" class="btn-leaf" data-use-seed="${id}">Pakai</button>
-        </div>`
-      )
-      .join('');
+      const summaryQuick = `<div class="card-grid-2">
+        <div class="mini-item-card">
+          <div class="shop-row-icon"><span class="icon-slot icon-sm">${UI_ICONS.bag}</span></div>
+          <div class="shop-row-info"><strong>${ownedItems.length} Jenis Barang</strong><span>${seedList.reduce((acc, id) => acc + s.seeds[id], 0)} kantong bibit tersimpan</span></div>
+        </div>
+        <div class="mini-item-card">
+          <div class="shop-row-icon"><span class="icon-slot icon-sm">${UI_ICONS.chicken}</span></div>
+          <div class="shop-row-info"><strong>${s.animals.length}/6 Hewan Ternak</strong><span>Rumah Lv.${s.houseLevel} · Maks ${s.maxStamina} ST</span></div>
+        </div>
+      </div>`;
 
-    this.bagContent.innerHTML = stats + festHtml + npcsHtml + aniHtml + shipCard + itemsHtml + seedsHtml;
+      this.bagContent.innerHTML =
+        stats +
+        `<div class="section-label">Jadwal &amp; Progres Pulau</div>` +
+        festHtml +
+        romBadge +
+        shipCard +
+        summaryQuick;
 
-    document.getElementById('bag-open-cal')?.addEventListener('click', () => this.openCalendar());
-    document.getElementById('bag-claim-fest')?.addEventListener('click', () => {
-      this.engine.claimFestival();
-    });
-    this.bagContent.querySelectorAll('[data-use-seed]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.engine.selectSeed((btn as HTMLButtonElement).dataset.useSeed as typeof CROP_ORDER[number]);
-        this.closeModals();
+      document.getElementById('bag-open-cal')?.addEventListener('click', () => this.openCalendar());
+      document.getElementById('bag-claim-fest')?.addEventListener('click', () => {
+        this.engine.claimFestival();
       });
-    });
+    } else if (this.activeBagTab === 'items') {
+      const itemsHtml =
+        `<div class="section-label">Hasil Panen, Tambang &amp; Laut (${ownedItems.length})</div>` +
+        (ownedItems.length > 0
+          ? `<div class="card-grid-2">` +
+            ownedItems
+              .map(
+                (id) => `<div class="mini-item-card">
+                  <div class="shop-row-icon"><span class="icon-slot icon-md">${ITEM_ICONS[id]}</span></div>
+                  <div class="shop-row-info">
+                    <strong>${ITEMS[id].name} <span class="qty-pill">×${s.items[id]}</span></strong>
+                    <span>Jual ${getEffectiveSellPrice(id, s.day, false)}g / pcs</span>
+                  </div>
+                </div>`
+              )
+              .join('') +
+            `</div>`
+          : `<div class="empty-hint">Tas barang kosong — panen, tambang, selam, atau ambil hasil ternak!</div>`);
+
+      const seedsHtml =
+        `<div class="section-label">Kantong Bibit</div>` +
+        (seedList.length > 0
+          ? `<div class="card-grid-2">` +
+            seedList
+              .map(
+                (id) => `<div class="mini-item-card">
+                  <div class="shop-row-icon"><span class="icon-slot icon-md">${ITEM_ICONS[id]}</span></div>
+                  <div class="shop-row-info">
+                    <strong>${CROPS[id].name}</strong>
+                    <span>Sisa ${s.seeds[id]} kantong</span>
+                  </div>
+                  <button type="button" class="btn-leaf" data-use-seed="${id}">Pakai</button>
+                </div>`
+              )
+              .join('') +
+            `</div>`
+          : `<div class="empty-hint">Belum ada bibit tersimpan. Kunjungi Toko Bibit Sari!</div>`);
+
+      this.bagContent.innerHTML = itemsHtml + seedsHtml;
+      this.bagContent.querySelectorAll('[data-use-seed]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.engine.selectSeed((btn as HTMLButtonElement).dataset.useSeed as typeof CROP_ORDER[number]);
+          this.closeModals();
+        });
+      });
+    } else if (this.activeBagTab === 'villagers') {
+      const romBanner = s.spouseId
+        ? `<div class="shop-row romance-card"><div class="shop-row-icon npc-avatar-tile" style="background:${NPCS[s.spouseId].color}">${NPCS[s.spouseId].name[0]}</div><div class="shop-row-info"><strong>Menikah dengan ${NPCS[s.spouseId].name} ♥</strong><span>Sejak Hari ${s.weddingDay} • Bicara di rumah untuk bekal cinta!</span></div></div>`
+        : s.hasBlueFeather || s.hasBouquet
+          ? `<div class="shop-row romance-card"><div class="shop-row-info"><strong>Hadiah Spesial di Tas</strong><span>${s.hasBouquet ? 'Kalung Kerang (Pacaran ≥4♥)' : ''}${s.hasBouquet && s.hasBlueFeather ? ' • ' : ''}${s.hasBlueFeather ? 'Bulu Biru Karang (Menikah ≥8♥)' : ''}</span></div></div>`
+          : '';
+
+      this.bagContent.innerHTML =
+        `<div class="section-label">Pertemanan &amp; Afeksi Warga (0–${MAX_NPC_HEARTS}♥)</div>` +
+        romBanner +
+        NPC_ORDER.map((id) => {
+          const npc = NPCS[id];
+          const hearts = s.npcHearts[id];
+          const filled = Math.floor(hearts);
+          const stage = getRelationshipStage(hearts, s.datingNpcId === id, s.spouseId === id);
+          const badges: string[] = [];
+          if (s.todayBirthdayNpc === id) badges.push('🎂 Ultah!');
+          if (s.availableHeartEventNpcIds.includes(id)) badges.push('★ Event Siap!');
+          const badgeText = badges.length > 0 ? `<span class="activity-badge badge-tight">${badges.join(' • ')}</span>` : '';
+          return `<div class="shop-row${s.spouseId === id ? ' romance-card' : ''}">
+            <div class="shop-row-icon npc-avatar-tile" style="background:${npc.color}">${npc.name[0]}</div>
+            <div class="shop-row-info">
+              <strong>${npc.name} · ${npc.role} <span class="rel-badge" style="color:${stage.color};background:${stage.bg};">${stage.label}</span>${badgeText}</strong>
+              <span class="heart-row" style="color:${stage.color};">${'♥'.repeat(filled)}${'♡'.repeat(MAX_NPC_HEARTS - filled)} (${hearts}/${MAX_NPC_HEARTS})</span>
+              <span>Suka: ${npc.favorites.map((f) => ITEMS[f].name).join(', ')}</span>
+            </div>
+          </div>`;
+        }).join('');
+    } else {
+      const aniHtml =
+        `<div class="section-label">Hewan Ternak di Kandang (${s.animals.length}/6)</div>` +
+        (s.animals.length > 0
+          ? s.animals
+              .map(
+                (a) => `<div class="shop-row">
+                  <div class="shop-row-icon"><span class="icon-slot icon-md">${a.kind === 'chicken' ? UI_ICONS.chicken : UI_ICONS.cow}</span></div>
+                  <div class="shop-row-info">
+                    <strong>${a.name} · ${ANIMAL_DEFS[a.kind].name}</strong>
+                    <span>${a.produceReady ? 'Hasil siap diambil hari ini!' : 'Elus & beri pakan setiap hari'} • ♥ ${a.hearts}/5</span>
+                  </div>
+                </div>`
+              )
+              .join('')
+          : `<div class="empty-hint">Kandang masih kosong. Beli Ayam Pulau atau Sapi Tropis di Bengkel Budi!</div>`);
+      this.bagContent.innerHTML = aniHtml;
+    }
   }
 
   openNpcDialog(npcId: NpcId, greeting: string, activityLabel?: string): void {
@@ -882,13 +951,14 @@ export class HudController {
 
     this.closeAllInnerModals();
     this.modalBackdrop.classList.remove('hidden');
+    this.modalBackdrop.classList.add('dialog-mode');
     this.dialogModal.classList.remove('hidden');
     this.engine.setPaused(true);
 
     const stage = getRelationshipStage(hearts, this.latest.datingNpcId === npcId, this.latest.spouseId === npcId);
     this.dialogAvatar.textContent = npc.name[0];
     this.dialogAvatar.style.background = npc.color;
-    this.dialogName.innerHTML = `${npc.name} <span style="display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;font-size:0.65rem;font-weight:800;color:${stage.color};background:${stage.bg};vertical-align:middle;">${stage.label}</span><div class="heart-row" style="color:${stage.color};font-size:0.78rem;margin-top:2px;">${'♥'.repeat(Math.floor(hearts))}${'♡'.repeat(MAX_NPC_HEARTS - Math.floor(hearts))} (${hearts}/${MAX_NPC_HEARTS})</div>`;
+    this.dialogName.innerHTML = `${npc.name} <span class="rel-badge" style="color:${stage.color};background:${stage.bg};">${stage.label}</span><div class="heart-row" style="color:${stage.color};">${'♥'.repeat(Math.floor(hearts))}${'♡'.repeat(MAX_NPC_HEARTS - Math.floor(hearts))} (${hearts}/${MAX_NPC_HEARTS})</div>`;
 
     const giftItems = (Object.keys(this.latest.items) as ItemId[]).filter((id) => this.latest!.items[id] > 0).slice(0, 5);
     const giftBlock =
@@ -902,11 +972,11 @@ export class HudController {
             )
             .join('')}</div>`
         : giftedToday
-          ? `<div style="font-size:0.76rem;color:#765c47;margin-bottom:8px;">Sudah diberi hadiah hari ini.</div>`
-          : `<div style="font-size:0.76rem;color:#765c47;margin-bottom:8px;">Bawa item di tas untuk memberi hadiah!</div>`;
+          ? `<div class="dialog-note">Sudah diberi hadiah hari ini.</div>`
+          : `<div class="dialog-note">Bawa item di tas untuk memberi hadiah!</div>`;
 
     const badge = activityLabel ? `<div class="activity-badge">${activityLabel}</div><br/>` : '';
-    this.dialogText.innerHTML = `${badge}${greeting}<div style="font-size:0.76rem;color:#8a6d52;margin-top:6px;">Favorit: <strong>${npc.favorites.map((f) => ITEMS[f].name).join(', ')}</strong></div>${giftBlock}`;
+    this.dialogText.innerHTML = `${badge}${greeting}<div class="dialog-fav">Favorit: <strong>${npc.favorites.map((f) => ITEMS[f].name).join(', ')}</strong></div>${giftBlock}`;
 
     const actionBtns: string[] = [];
     const zone = this.latest.zone;
@@ -931,7 +1001,7 @@ export class HudController {
         if (st.open) {
           actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-sari">Masuk Toko Sari</button>`);
         } else {
-          this.dialogText.innerHTML += `<div style="font-size:0.75rem;color:#b24c3e;margin-top:6px;">${st.reason}</div>`;
+          this.dialogText.innerHTML += `<div class="dialog-warn">${st.reason}</div>`;
         }
       }
     } else if (npcId === 'budi') {
@@ -943,7 +1013,7 @@ export class HudController {
         if (st.open) {
           actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-budi">Masuk Bengkel Budi</button>`);
         } else {
-          this.dialogText.innerHTML += `<div style="font-size:0.75rem;color:#b24c3e;margin-top:6px;">${st.reason}</div>`;
+          this.dialogText.innerHTML += `<div class="dialog-warn">${st.reason}</div>`;
         }
       }
       if (zone === 'town') {
@@ -957,7 +1027,7 @@ export class HudController {
         if (st.open) {
           actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-cafe">Masuk Kafe Kelapa</button>`);
         } else {
-          this.dialogText.innerHTML += `<div style="font-size:0.75rem;color:#b24c3e;margin-top:6px;">${st.reason}</div>`;
+          this.dialogText.innerHTML += `<div class="dialog-warn">${st.reason}</div>`;
         }
       }
     } else if (npcId === 'dewi') {
@@ -976,7 +1046,7 @@ export class HudController {
         if (st.open) {
           actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-maya">Masuk Balai Selam</button>`);
         } else {
-          this.dialogText.innerHTML += `<div style="font-size:0.75rem;color:#b24c3e;margin-top:6px;">${st.reason}</div>`;
+          this.dialogText.innerHTML += `<div class="dialog-warn">${st.reason}</div>`;
         }
         actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-reef">Menyelam Karang</button>`);
       } else if (zone === 'maya_interior') {
@@ -1125,19 +1195,18 @@ export class HudController {
 
     const shopHoursHtml =
       `<div class="section-label">Jam Buka Toko &amp; Libur Mingguan</div>` +
+      `<div class="shop-hours-grid">` +
       SHOP_ORDER.map((id) => {
         const def = SHOP_SCHEDULES[id];
         const st = getShopOpenStatus(id, s.day, curMins, festName);
-        const badgeStyle = st.open
-          ? 'background:#dcfce7;color:#166534;'
-          : 'background:#fee2e2;color:#991b1b;';
-        return `<div class="shop-row">
+        return `<div class="mini-item-card">
           <div class="shop-row-info">
-            <strong>${def.name} <span style="display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;font-size:0.65rem;font-weight:800;${badgeStyle}">${st.open ? 'BUKA' : 'TUTUP'}</span></strong>
-            <span>Jam ${st.hoursLabel} · Libur ${st.closedDayLabel}${def.closedOnFestival ? ' &amp; Hari Festival' : ''}</span>
+            <strong>${def.name} <span class="status-badge ${st.open ? 'is-open' : 'is-closed'}">${st.open ? 'BUKA' : 'TUTUP'}</span></strong>
+            <span>Jam ${st.hoursLabel} · Libur ${st.closedDayLabel}${def.closedOnFestival ? ' &amp; Festival' : ''}</span>
           </div>
         </div>`;
-      }).join('');
+      }).join('') +
+      `</div>`;
 
     const festListHtml =
       `<div class="section-label">Festival &amp; Minigame Musim ${s.seasonName}</div>` +
@@ -1146,7 +1215,7 @@ export class HudController {
         const done = isToday && s.festivalClaimed;
         const best = s.minigameBest[f.kind];
         const unit = f.kind === 'fishing' ? 'cm' : f.kind === 'swim' || f.kind === 'boat' ? 'm' : 'pt';
-        const bestBadge = best ? ` <span class="activity-badge" style="margin:0 0 0 4px;">Rekor ${best}${unit}</span>` : '';
+        const bestBadge = best ? `<span class="activity-badge badge-tight">Rekor ${best}${unit}</span>` : '';
         return `<div class="shop-row${isToday ? ' fest-card' : ''}">
           <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
           <div class="shop-row-info">
@@ -1176,7 +1245,7 @@ export class HudController {
             ? `Siap! (Bicara dengan ${npc.name})`
             : `Butuh ${ev.minHearts}♥ (${hearts}/${ev.minHearts})`;
         return `<div class="shop-row">
-          <div class="shop-row-icon" style="background:${npc.color};color:#fff;font-weight:800">${npc.name[0]}</div>
+          <div class="shop-row-icon npc-avatar-tile" style="background:${npc.color}">${npc.name[0]}</div>
           <div class="shop-row-info">
             <strong>${ev.title} (${npc.name})</strong>
             <span>${statusText}</span>
@@ -1184,8 +1253,10 @@ export class HudController {
         </div>`;
       }).join('');
 
+    const weekdaysRow = `<div class="cal-weekdays"><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span></div>`;
+
     this.calendarContent.innerHTML =
-      trendBanner + `<div class="cal-grid">${cells.join('')}</div>` + shopHoursHtml + festListHtml + eventsHtml;
+      trendBanner + weekdaysRow + `<div class="cal-grid">${cells.join('')}</div>` + shopHoursHtml + festListHtml + eventsHtml;
 
     document.getElementById('cal-claim-fest')?.addEventListener('click', () => {
       this.engine.claimFestival();
@@ -1274,7 +1345,7 @@ export class HudController {
 
     const best = s.minigameBest[kind];
     const bestHtml = best
-      ? `<div class="activity-badge" style="margin-bottom:0">Rekor Terbaik: ${best}${kind === 'fishing' ? ' cm' : kind === 'swim' || kind === 'boat' ? ' m' : ' pt'}</div>`
+      ? `<div class="activity-badge badge-tight">Rekor Terbaik: ${best}${kind === 'fishing' ? ' cm' : kind === 'swim' || kind === 'boat' ? ' m' : ' pt'}</div>`
       : '';
 
     let prepHtml = '';
@@ -1328,8 +1399,8 @@ export class HudController {
     this.festivalContent.innerHTML = `
       <div class="mg-intro-box">
         ${bestHtml}
-        <p style="margin:0;font-size:0.88rem;line-height:1.48;color:#4e3927;">${intro.rule}</p>
-        ${isPractice ? `<p style="margin:0;font-size:0.78rem;color:#8a6d52;">Mode latihan — bonus harian <strong>+15g &amp; +0.1♥</strong> untuk percobaan pertama tiap hari.</p>` : ''}
+        <p class="story-copy">${intro.rule}</p>
+        ${isPractice ? `<p class="story-hint">Mode latihan — bonus harian <strong>+15g &amp; +0.1♥</strong> untuk percobaan pertama tiap hari.</p>` : ''}
       </div>
       ${prepHtml}
       <button type="button" class="btn-primary btn-lg" id="mg-start-btn">${intro.btnLabel}</button>
@@ -1368,7 +1439,7 @@ export class HudController {
     this.eventTitle.textContent = ev.title;
     this.eventSubtitle.textContent = `${npc.name} · Event Pertemanan`;
     this.eventContent.innerHTML = `
-      <p style="margin:0;font-size:0.9rem;line-height:1.5;color:#4a3525;">${ev.prompt}</p>
+      <p class="story-copy">${ev.prompt}</p>
       ${ev.choices
         .map(
           (ch, idx) => `<button type="button" class="event-choice-btn" data-ev-choice="${idx}">${ch.label}</button>`
@@ -1601,13 +1672,11 @@ export class HudController {
     this.weddingTitle.textContent = `Selamat Menikah dengan ${npc.name}!`;
     this.weddingSubtitle.textContent = 'Seluruh warga berkumpul merayakan di Lapangan Kota Karang';
     this.weddingBody.innerHTML = `
-      <div class="shop-row fest-card" style="text-align:left;">
-        <div class="shop-row-info">
-          <strong>Janji Setia ${npc.name}</strong>
-          <span>"${vows}"</span>
-        </div>
+      <div class="wedding-vow-card">
+        <strong>Janji Setia ${npc.name}</strong>
+        <span>"${vows}"</span>
       </div>
-      <div class="summary-line"><span>Status Hubungan</span><span style="color:#be123c;font-weight:800;">Pasangan Hidup (10/10♥)</span></div>
+      <div class="summary-line"><span>Status Hubungan</span><span class="text-rose">Pasangan Hidup (10/10♥)</span></div>
       <div class="summary-line"><span>Hati Warga Lain</span><span>+0.5♥ semua warga</span></div>
       <div class="summary-line"><span>Bekal Harian</span><span>+35 ST &amp; ${giftLabel} (bicara di rumah)</span></div>
     `;
@@ -1658,6 +1727,7 @@ export class HudController {
       this.cleanupMinigame();
       this.cleanupMinigame = null;
     }
+    this.modalBackdrop.classList.remove('dialog-mode');
     this.shopModal.classList.add('hidden');
     this.bagModal.classList.add('hidden');
     this.cafeModal.classList.add('hidden');
