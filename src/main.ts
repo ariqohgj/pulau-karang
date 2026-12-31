@@ -14,6 +14,8 @@ const engine = new GameEngine(canvas, {
   onOpenNpcDialog: (npcId, text, activityLabel) => hud?.openNpcDialog(npcId, text, activityLabel),
   onNpcBubbles: (bubbles) => hud?.renderNpcBubbles(bubbles),
   onOpenCafe: () => hud?.openCafe(),
+  onOpenFestival: () => hud?.openFestival(),
+  onOpenHeartEvent: (ev) => hud?.openHeartEvent(ev),
   onDaySummary: (summary) => hud?.openDaySummary(summary),
 });
 

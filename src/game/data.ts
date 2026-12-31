@@ -15,6 +15,7 @@ import type {
   SaveData,
   ToolId,
 } from './types';
+import { CALENDAR_FESTIVALS, getMarketTrendForDay } from './events';
 
 export const FARM_COLS = 8;
 export const FARM_ROWS = 6;
@@ -29,68 +30,68 @@ export const CROPS: Record<CropId, CropDef> = {
   turnip: {
     id: 'turnip',
     name: 'Lobak Pulau',
-    seedPrice: 20,
-    sellPrice: 55,
+    seedPrice: 25,
+    sellPrice: 50,
     growDays: 1,
     accentHex: '#f5f0ea',
     leafHex: '#4fb85e',
-    description: 'Cepat panen dalam 1 hari, cocok untuk modal awal.',
+    description: 'Cepat panen dalam 1 hari (+25g/hari), cocok untuk modal awal.',
   },
   lettuce: {
     id: 'lettuce',
     name: 'Selada Karang',
-    seedPrice: 35,
-    sellPrice: 95,
+    seedPrice: 40,
+    sellPrice: 110,
     growDays: 2,
     accentHex: '#7ed96f',
     leafHex: '#3fa55a',
-    description: 'Segar dan renyah, tumbuh dalam 2 hari.',
+    description: 'Segar & renyah dalam 2 hari (+35g/hari).',
   },
   strawberry: {
     id: 'strawberry',
     name: 'Stroberi Tropis',
-    seedPrice: 60,
-    sellPrice: 165,
+    seedPrice: 80,
+    sellPrice: 140,
     growDays: 3,
     regrowDays: 2,
     accentHex: '#ef4d60',
     leafHex: '#47ad58',
-    description: 'Manis & bisa dipanen berulang setiap 2 hari!',
+    description: 'Panen ulang tiap 2 hari (+70g/hari setelah tumbuh!).',
   },
   pineapple: {
     id: 'pineapple',
     name: 'Nanas Emas',
-    seedPrice: 90,
-    sellPrice: 290,
+    seedPrice: 120,
+    sellPrice: 340,
     growDays: 4,
     accentHex: '#f4be37',
     leafHex: '#349956',
-    description: 'Ikonik Pulau Karang, harga jual paling tinggi!',
+    description: 'Raja panen tropis (+55g/hari & favorit juri festival!).',
   },
 };
 
 export const CROP_ORDER: CropId[] = ['turnip', 'lettuce', 'strawberry', 'pineapple'];
 
 export const ITEMS: Record<ItemId, ItemDef> = {
-  turnip: { id: 'turnip', name: 'Lobak Pulau', sellPrice: 55, category: 'crop', accentHex: '#f3d6c8' },
-  lettuce: { id: 'lettuce', name: 'Selada Karang', sellPrice: 95, category: 'crop', accentHex: '#7ed96f' },
-  strawberry: { id: 'strawberry', name: 'Stroberi Tropis', sellPrice: 165, category: 'crop', accentHex: '#ef4d60' },
-  pineapple: { id: 'pineapple', name: 'Nanas Emas', sellPrice: 290, category: 'crop', accentHex: '#f4be37' },
+  turnip: { id: 'turnip', name: 'Lobak Pulau', sellPrice: 50, category: 'crop', accentHex: '#f3d6c8' },
+  lettuce: { id: 'lettuce', name: 'Selada Karang', sellPrice: 110, category: 'crop', accentHex: '#7ed96f' },
+  strawberry: { id: 'strawberry', name: 'Stroberi Tropis', sellPrice: 140, category: 'crop', accentHex: '#ef4d60' },
+  pineapple: { id: 'pineapple', name: 'Nanas Emas', sellPrice: 340, category: 'crop', accentHex: '#f4be37' },
   wood: { id: 'wood', name: 'Kayu Kelapa', sellPrice: 15, category: 'material', accentHex: '#b37a4c' },
   stone: { id: 'stone', name: 'Batu Karang', sellPrice: 15, category: 'material', accentHex: '#9ba6b0' },
-  shell: { id: 'shell', name: 'Kerang Mutiara', sellPrice: 45, category: 'forage', accentHex: '#f6b3c6' },
-  coconut: { id: 'coconut', name: 'Kelapa Muda', sellPrice: 50, category: 'forage', accentHex: '#a7c957' },
-  fish_reef: { id: 'fish_reef', name: 'Ikan Karang', sellPrice: 70, category: 'fish', accentHex: '#4ecdc4' },
-  fish_gold: { id: 'fish_gold', name: 'Ikan Koi Laut', sellPrice: 145, category: 'fish', accentHex: '#ff9f43' },
-  shrimp: { id: 'shrimp', name: 'Udang Pasir', sellPrice: 60, category: 'fish', accentHex: '#ff7d6b' },
-  egg: { id: 'egg', name: 'Telur Segar', sellPrice: 65, category: 'animal', accentHex: '#fff0d4' },
-  milk: { id: 'milk', name: 'Susu Tropis', sellPrice: 135, category: 'animal', accentHex: '#e8f5ff' },
-  iron_ore: { id: 'iron_ore', name: 'Bijih Besi', sellPrice: 45, category: 'ore', accentHex: '#8d99ae' },
-  gold_ore: { id: 'gold_ore', name: 'Bijih Emas', sellPrice: 120, category: 'ore', accentHex: '#ffd166' },
-  crystal: { id: 'crystal', name: 'Kristal Laut', sellPrice: 210, category: 'ore', accentHex: '#72efdd' },
-  kelp: { id: 'kelp', name: 'Rumput Laut', sellPrice: 35, category: 'sea', accentHex: '#52b788' },
-  pearl: { id: 'pearl', name: 'Mutiara Pulau', sellPrice: 180, category: 'sea', accentHex: '#f8edeb' },
-  starfish: { id: 'starfish', name: 'Bintang Laut', sellPrice: 85, category: 'sea', accentHex: '#ff8fa3' },
+  shell: { id: 'shell', name: 'Kerang Mutiara', sellPrice: 35, category: 'forage', accentHex: '#f6b3c6' },
+  coconut: { id: 'coconut', name: 'Kelapa Muda', sellPrice: 40, category: 'forage', accentHex: '#a7c957' },
+  fish_reef: { id: 'fish_reef', name: 'Ikan Karang', sellPrice: 65, category: 'fish', accentHex: '#4ecdc4' },
+  fish_gold: { id: 'fish_gold', name: 'Ikan Koi Laut', sellPrice: 165, category: 'fish', accentHex: '#ff9f43' },
+  shrimp: { id: 'shrimp', name: 'Udang Pasir', sellPrice: 50, category: 'fish', accentHex: '#ff7d6b' },
+  egg: { id: 'egg', name: 'Telur Segar', sellPrice: 60, category: 'animal', accentHex: '#fff0d4' },
+  milk: { id: 'milk', name: 'Susu Tropis', sellPrice: 125, category: 'animal', accentHex: '#e8f5ff' },
+  iron_ore: { id: 'iron_ore', name: 'Bijih Besi', sellPrice: 40, category: 'ore', accentHex: '#8d99ae' },
+  gold_ore: { id: 'gold_ore', name: 'Bijih Emas', sellPrice: 110, category: 'ore', accentHex: '#ffd166' },
+  crystal: { id: 'crystal', name: 'Kristal Laut', sellPrice: 220, category: 'ore', accentHex: '#72efdd' },
+  kelp: { id: 'kelp', name: 'Rumput Laut', sellPrice: 30, category: 'sea', accentHex: '#52b788' },
+  pearl: { id: 'pearl', name: 'Mutiara Pulau', sellPrice: 140, category: 'sea', accentHex: '#f8edeb' },
+  starfish: { id: 'starfish', name: 'Bintang Laut', sellPrice: 75, category: 'sea', accentHex: '#ff8fa3' },
 };
 
 export const TOOLS: { id: ToolId; name: string; key: string }[] = [
@@ -104,23 +105,25 @@ export const TOOLS: { id: ToolId; name: string; key: string }[] = [
 ];
 
 export const WATER_UPGRADE_COST = 450;
-export const HOE_UPGRADE_COST = 260;
+export const HOE_UPGRADE_COST = 280;
 export const HOE_UPGRADE_IRON = 3;
-export const PICKAXE_UPGRADE_COST = 360;
-export const PICKAXE_UPGRADE_GOLD = 2;
+export const PICKAXE_UPGRADE_COST = 550;
+export const PICKAXE_UPGRADE_GOLD = 3;
+export const FEED_COST_PER_ANIMAL = 10;
+export const SHIPPING_BONUS_MULTIPLIER = 1.1;
 
 export const ANIMAL_DEFS: Record<AnimalKind, { name: string; price: number; produce: ItemId; description: string }> = {
   chicken: {
     name: 'Ayam Pulau',
-    price: 180,
+    price: 280,
     produce: 'egg',
-    description: 'Menghasilkan Telur Segar (65g) setiap pagi saat kenyang.',
+    description: 'Telur Segar (60g+/hari saat kenyang, pakan 10g/ekor).',
   },
   cow: {
     name: 'Sapi Tropis',
-    price: 380,
+    price: 650,
     produce: 'milk',
-    description: 'Menghasilkan Susu Tropis (135g) setiap pagi saat kenyang.',
+    description: 'Susu Tropis (125g+/hari saat kenyang, pakan 10g/ekor).',
   },
 };
 
@@ -138,9 +141,9 @@ export const HOUSE_UPGRADES: HouseUpgradeDef[] = [
   {
     level: 2,
     name: 'Vila Kayu Tropis',
-    price: 550,
-    woodCost: 4,
-    stoneCost: 4,
+    price: 800,
+    woodCost: 6,
+    stoneCost: 6,
     goldOreCost: 0,
     maxStamina: 130,
     description: 'Teras lebih lebar, kotak bunga & lampu hias. Stamina maks naik 130!',
@@ -148,10 +151,10 @@ export const HOUSE_UPGRADES: HouseUpgradeDef[] = [
   {
     level: 3,
     name: 'Resort Karang Agung',
-    price: 1200,
-    woodCost: 6,
-    stoneCost: 6,
-    goldOreCost: 3,
+    price: 1800,
+    woodCost: 10,
+    stoneCost: 8,
+    goldOreCost: 4,
     maxStamina: 160,
     description: 'Vila mewah dengan menara atap karang & lentera emas. Stamina maks 160!',
   },
@@ -292,29 +295,30 @@ export const NPCS: Record<NpcId, NpcDef> = {
 export const NPC_ORDER: NpcId[] = ['sari', 'budi', 'maya', 'raka'];
 
 export const CAFE_ITEMS: { id: string; name: string; price: number; stamina: number; description: string }[] = [
-  { id: 'juice', name: 'Es Jus Kelapa', price: 35, stamina: 45, description: 'Segar! Memulihkan +45 Stamina seketika.' },
-  { id: 'soup', name: 'Sup Ikan Karang', price: 65, stamina: 95, description: 'Hangat & gurih! Memulihkan +95 Stamina.' },
-  { id: 'feast', name: 'Paket Tropis Spesial', price: 110, stamina: 160, description: 'Langsung mengisi penuh Stamina kamu!' },
+  { id: 'juice', name: 'Es Jus Kelapa', price: 40, stamina: 45, description: 'Segar! Memulihkan +45 Stamina seketika.' },
+  { id: 'soup', name: 'Sup Ikan Karang', price: 75, stamina: 95, description: 'Hangat & gurih! Memulihkan +95 Stamina.' },
+  { id: 'feast', name: 'Paket Tropis Spesial', price: 130, stamina: 160, description: 'Langsung mengisi penuh Stamina kamu!' },
 ];
 
-export const FESTIVALS: FestivalDef[] = [
-  {
-    seasonDay: 7,
-    name: 'Festival Panen Tropis',
-    description: 'Semua warga berkumpul merayakan hasil kebun & ternak! Dapatkan bonus emas & hati warga.',
-    rewardGold: 260,
-    rewardItem: 'pineapple',
-    kind: 'harvest',
-  },
-  {
-    seasonDay: 14,
-    name: 'Festival Lentera Laut',
-    description: 'Lentera bercahaya mengapung di ombak biru Pulau Karang. Semua warga merayakan bersama!',
-    rewardGold: 360,
-    rewardItem: 'pearl',
-    kind: 'lantern',
-  },
-];
+export const FESTIVALS: FestivalDef[] = CALENDAR_FESTIVALS.map((ev) => ({
+  seasonDay: ev.seasonDay,
+  name: ev.name,
+  description: ev.description,
+  rewardGold: ev.rewardGold,
+  rewardItem: ev.rewardItem,
+  kind: ev.kind,
+}));
+
+export function getEffectiveSellPrice(itemId: ItemId, day: number, isShipping: boolean): number {
+  const item = ITEMS[itemId];
+  const fest = getFestivalForDay(day);
+  const trend = getMarketTrendForDay(day, fest?.kind === 'market');
+  let mult = trend.categories.includes(item.category) ? trend.multiplier : 1;
+  if (isShipping) {
+    mult *= SHIPPING_BONUS_MULTIPLIER;
+  }
+  return Math.round(item.sellPrice * mult);
+}
 
 export const SARI_GREETINGS = NPCS.sari.greetings;
 
@@ -503,6 +507,8 @@ export function createInitialSave(): SaveData {
     reefTrashCleared: 0,
     reefTrashTotal: 8,
     festivalClaimedDays: [],
+    completedEvents: [],
+    reefRewardClaimed: false,
     totalEarnedAllTime: 0,
     totalHarvested: 0,
     fishCaught: 0,

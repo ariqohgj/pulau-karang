@@ -55,13 +55,13 @@
         <!-- Top Bar -->
         <header class="hud-top">
           <div class="hud-cluster">
-            <div class="glass-pill day-pill" id="hud-clock-card">
+            <button class="glass-pill day-pill day-pill-btn" id="hud-clock-card" type="button" title="Buka Kalender Musim">
               <span id="weather-icon" class="icon-slot icon-md" aria-hidden="true"></span>
               <div class="day-text">
                 <strong id="hud-day">Semi · Hari 1</strong>
                 <span id="hud-time">06:30</span>
               </div>
-            </div>
+            </button>
             <div class="glass-pill gold-pill" id="hud-gold-card" title="Total Emas">
               <span id="gold-icon" class="icon-slot icon-sm" aria-hidden="true"></span>
               <strong id="hud-gold">150g</strong>
@@ -216,6 +216,46 @@
             <span class="footer-gold">Emas: <strong id="cafe-gold">200g</strong></span>
             <span id="cafe-stamina" class="footer-note">Stamina: 100/100</span>
           </div>
+        </section>
+
+        <!-- Calendar Modal (14-Day Seasonal Grid + Market Trend + Events) -->
+        <section id="calendar-modal" class="modal-card modal-wide hidden" role="dialog" aria-modal="true" aria-labelledby="cal-title">
+          <div class="modal-header">
+            <div>
+              <h2 id="cal-title">Kalender Musim Semi</h2>
+              <p class="modal-subtitle">Festival, ulang tahun warga (2× hati) &amp; tren pasar harian</p>
+            </div>
+            <button id="btn-close-calendar" class="btn-close" type="button" aria-label="Tutup">×</button>
+          </div>
+          <div id="calendar-content" class="modal-body"></div>
+          <div class="modal-footer">
+            <span class="footer-note">Kotak Kirim memberi bonus jual <strong>+10%</strong></span>
+            <span id="cal-trend-foot" class="footer-gold"></span>
+          </div>
+        </section>
+
+        <!-- Interactive Festival Modal (Harvest Contest / Fishing Derby / Lantern Wishes) -->
+        <section id="festival-modal" class="modal-card hidden" role="dialog" aria-modal="true" aria-labelledby="fest-title">
+          <div class="modal-header">
+            <div>
+              <h2 id="fest-title">Festival Pulau Karang</h2>
+              <p id="fest-subtitle" class="modal-subtitle"></p>
+            </div>
+            <button id="btn-close-festival" class="btn-close" type="button" aria-label="Tutup">×</button>
+          </div>
+          <div id="festival-content" class="modal-body"></div>
+        </section>
+
+        <!-- NPC Heart Event Choice Modal -->
+        <section id="event-modal" class="modal-card hidden" role="dialog" aria-modal="true" aria-labelledby="event-title">
+          <div class="modal-header">
+            <div>
+              <h2 id="event-title">Cerita Warga</h2>
+              <p id="event-subtitle" class="modal-subtitle">Event Pertemanan Spesial</p>
+            </div>
+            <button id="btn-close-event" class="btn-close" type="button" aria-label="Tutup">×</button>
+          </div>
+          <div id="event-content" class="modal-body"></div>
         </section>
 
         <!-- Daily Summary Modal (Sleep Transition) -->

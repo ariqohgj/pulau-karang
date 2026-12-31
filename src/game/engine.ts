@@ -5,6 +5,7 @@ import {
   CROPS,
   CROP_ORDER,
   DECORATIONS,
+  FEED_COST_PER_ANIMAL,
   HOE_UPGRADE_COST,
   HOE_UPGRADE_IRON,
   HOUSE_UPGRADES,
@@ -19,6 +20,7 @@ import {
   createInitialForages,
   createInitialSave,
   formatTime,
+  getEffectiveSellPrice,
   getFestivalForDay,
   getNextFestival,
   getSeasonDay,
@@ -26,6 +28,13 @@ import {
   gridToWorld,
   worldToGrid,
 } from './data';
+import {
+  LANTERN_WISHES,
+  NPC_BIRTHDAYS,
+  NPC_HEART_EVENTS,
+  getMarketTrendForDay,
+  type HeartEventDef,
+} from './events';
 import { createAnimalRig, type AnimalRig } from './animals';
 import { CozyAudio } from './audio';
 import { createFarmerCharacter, type CharacterRig } from './character';
@@ -90,6 +99,8 @@ export interface EngineCallbacks {
   onOpenNpcDialog: (npcId: NpcId, text: string, activityLabel?: string) => void;
   onNpcBubbles: (bubbles: { npcId: string; text: string; sx: number; sy: number }[]) => void;
   onOpenCafe: () => void;
+  onOpenFestival: () => void;
+  onOpenHeartEvent: (event: HeartEventDef) => void;
   onDaySummary: (summary: DailySummary) => void;
 }
 
@@ -479,13 +490,14 @@ export class GameEngine {
     const have = this.state.items[itemId] ?? 0;
     if (have <= 0) return false;
     const sellQty = Math.min(have, qty);
-    const gain = ITEMS[itemId].sellPrice * sellQty;
+    const unitPrice = getEffectiveSellPrice(itemId, this.state.day, false);
+    const gain = unitPrice * sellQty;
     this.state.items[itemId] -= sellQty;
     this.state.gold += gain;
     this.state.totalEarnedAllTime += gain;
     this.audio.playCoin();
     this.persistSave();
-    this.cb.onToast(`Terjual ${sellQty}× ${ITEMS[itemId].name} (+${gain}g)`, 'success');
+    this.cb.onToast(`Terjual ${sellQty}× ${ITEMS[itemId].name} (+${gain}g, ${unitPrice}g/pcs)`, 'success');
     this.emitHud();
     return true;
   }
@@ -644,12 +656,21 @@ export class GameEngine {
     this.state.npcGiftedDay[npcId] = this.state.day;
     const npc = NPCS[npcId];
     const isFav = npc.favorites.includes(itemId);
-    const delta = isFav ? 1 : 0.4;
+    const isBirthday = NPC_BIRTHDAYS[npcId].seasonDay === getSeasonDay(this.state.day);
+    const delta = (isFav ? 1.0 : 0.4) * (isBirthday ? 2 : 1);
     this.state.npcHearts[npcId] = Math.min(5, Math.round((this.state.npcHearts[npcId] + delta) * 10) / 10);
     this.audio.playHarvest();
     this.persistSave();
-    this.cb.onOpenNpcDialog(npcId, isFav ? npc.giftThanks : npc.giftNeutral);
-    this.cb.onToast(`${npc.name} senang! Hati +${isFav ? '1.0' : '0.4'}`, 'success');
+    const reply = isBirthday
+      ? `Wah, kamu ingat ulang tahunku! ${isFav ? npc.giftThanks : npc.giftNeutral}`
+      : isFav
+        ? npc.giftThanks
+        : npc.giftNeutral;
+    this.cb.onOpenNpcDialog(npcId, reply, isBirthday ? 'Ulang Tahun!' : undefined);
+    this.cb.onToast(
+      `${npc.name} senang! Hati +${delta.toFixed(1)}${isBirthday ? ' (Bonus Ultah 2×!)' : ''}`,
+      'success'
+    );
     this.emitHud();
     return true;
   }
@@ -658,24 +679,151 @@ export class GameEngine {
     const fest = getFestivalForDay(this.state.day);
     if (!fest) return;
     if (this.state.festivalClaimedDays.includes(this.state.day)) {
-      this.cb.onToast(`Hadiah ${fest.name} sudah diklaim hari ini!`, 'info');
+      this.cb.onToast(`Acara ${fest.name} sudah kamu ikuti hari ini!`, 'info');
       return;
     }
+    if (fest.kind === 'market') {
+      // Market day direct seed/gold bonus + +20% all-day prices!
+      this.state.festivalClaimedDays.push(this.state.day);
+      this.state.gold += fest.rewardGold;
+      this.state.totalEarnedAllTime += fest.rewardGold;
+      this.state.seeds.strawberry += 2;
+      this.audio.playNewDay();
+      this.persistSave();
+      this.cb.onToast(`Pasar Tani dibuka! +${fest.rewardGold}g, +2 Bibit Stroberi & semua harga jual +20% hari ini!`, 'success');
+      this.emitHud();
+      return;
+    }
+    // Harvest contest, Fishing derby, and Lantern wish open interactive modal!
+    this.cb.onOpenFestival();
+  }
+
+  submitHarvestContest(cropItemId?: ItemId): string {
+    const fest = getFestivalForDay(this.state.day);
+    if (!fest || this.state.festivalClaimedDays.includes(this.state.day)) return '';
     this.state.festivalClaimedDays.push(this.state.day);
-    this.state.gold += fest.rewardGold;
-    this.state.totalEarnedAllTime += fest.rewardGold;
-    this.state.items[fest.rewardItem] += 1;
+
+    let rank = 'Peserta';
+    let reward = 150;
+    let bonusPearl = false;
+    if (cropItemId && this.state.items[cropItemId] > 0) {
+      this.state.items[cropItemId] -= 1;
+      if (cropItemId === 'pineapple') {
+        rank = 'Juara 1';
+        reward = 480;
+        bonusPearl = true;
+      } else if (cropItemId === 'strawberry' || cropItemId === 'lettuce') {
+        rank = 'Juara 2';
+        reward = 310;
+      } else {
+        rank = 'Juara 3';
+        reward = 220;
+      }
+    }
+
+    this.state.gold += reward;
+    this.state.totalEarnedAllTime += reward;
+    if (bonusPearl) this.state.items.pearl += 1;
     NPC_ORDER.forEach((id) => {
-      this.state.npcHearts[id] = Math.min(5, this.state.npcHearts[id] + 0.5);
+      this.state.npcHearts[id] = Math.min(5, Math.round((this.state.npcHearts[id] + (bonusPearl ? 0.8 : 0.4)) * 10) / 10);
     });
     this.audio.playNewDay();
-    this.spawnBurst(0, 2.2, 0, 0xffd166, 26, 5.5);
     this.persistSave();
-    this.cb.onToast(
-      `Selamat ${fest.name}! +${fest.rewardGold}g, +1 ${ITEMS[fest.rewardItem].name}, & hati warga naik!`,
-      'success'
-    );
     this.emitHud();
+    return `${rank}! +${reward}g${bonusPearl ? ' + 1 Mutiara Pulau' : ''} & hati warga naik!`;
+  }
+
+  submitFishingContest(fishItemId?: ItemId): string {
+    const fest = getFestivalForDay(this.state.day);
+    if (!fest || this.state.festivalClaimedDays.includes(this.state.day)) return '';
+    this.state.festivalClaimedDays.push(this.state.day);
+
+    let rank = 'Peserta';
+    let reward = 150;
+    let bonusOre = 0;
+    if (fishItemId && this.state.items[fishItemId] > 0) {
+      this.state.items[fishItemId] -= 1;
+      if (fishItemId === 'fish_gold') {
+        rank = 'Juara 1';
+        reward = 450;
+        bonusOre = 2;
+      } else if (fishItemId === 'fish_reef') {
+        rank = 'Juara 2';
+        reward = 290;
+        bonusOre = 1;
+      } else {
+        rank = 'Juara 3';
+        reward = 210;
+      }
+    }
+
+    this.state.gold += reward;
+    this.state.totalEarnedAllTime += reward;
+    if (bonusOre > 0) this.state.items.gold_ore += bonusOre;
+    NPC_ORDER.forEach((id) => {
+      this.state.npcHearts[id] = Math.min(5, Math.round((this.state.npcHearts[id] + 0.5) * 10) / 10);
+    });
+    this.audio.playNewDay();
+    this.persistSave();
+    this.emitHud();
+    return `${rank}! +${reward}g${bonusOre ? ` + ${bonusOre} Bijih Emas` : ''} & hati warga naik!`;
+  }
+
+  makeLanternWish(wishId: string): string {
+    const fest = getFestivalForDay(this.state.day);
+    if (!fest || this.state.festivalClaimedDays.includes(this.state.day)) return '';
+    const wish = LANTERN_WISHES.find((w) => w.id === wishId);
+    if (!wish) return '';
+
+    this.state.festivalClaimedDays.push(this.state.day);
+    if (wish.gold) {
+      this.state.gold += wish.gold;
+      this.state.totalEarnedAllTime += wish.gold;
+    }
+    if (wish.heartsAll) {
+      NPC_ORDER.forEach((id) => {
+        this.state.npcHearts[id] = Math.min(5, Math.round((this.state.npcHearts[id] + wish.heartsAll!) * 10) / 10);
+      });
+    }
+    if (wish.items) {
+      (Object.entries(wish.items) as [ItemId, number][]).forEach(([id, q]) => {
+        this.state.items[id] += q;
+      });
+    }
+    this.audio.playNewDay();
+    this.persistSave();
+    this.emitHud();
+    return wish.outcomeText;
+  }
+
+  completeHeartEvent(eventId: string, choiceIndex: number): string {
+    const ev = NPC_HEART_EVENTS.find((e) => e.id === eventId);
+    if (!ev || this.state.completedEvents.includes(eventId)) return '';
+    const ch = ev.choices[choiceIndex];
+    if (!ch) return '';
+
+    this.state.completedEvents.push(eventId);
+    if (ch.gold) {
+      this.state.gold += ch.gold;
+      this.state.totalEarnedAllTime += ch.gold;
+    }
+    if (ch.items) {
+      (Object.entries(ch.items) as [ItemId, number][]).forEach(([id, q]) => {
+        this.state.items[id] += q;
+      });
+    }
+    if (ch.hearts) {
+      (Object.entries(ch.hearts) as [NpcId, number][]).forEach(([id, d]) => {
+        this.state.npcHearts[id] = Math.min(5, Math.round((this.state.npcHearts[id] + d) * 10) / 10);
+      });
+    }
+    if (ch.refillStamina) {
+      this.state.stamina = this.state.maxStamina;
+    }
+    this.audio.playNewDay();
+    this.persistSave();
+    this.emitHud();
+    return ch.outcomeText;
   }
 
   shipAllInventory(): number {
@@ -687,13 +835,13 @@ export class GameEngine {
         this.state.shippedToday[id] += qty;
         this.state.items[id] = 0;
         count += qty;
-        total += qty * ITEMS[id].sellPrice;
+        total += qty * getEffectiveSellPrice(id, this.state.day, true);
       }
     });
     if (count > 0) {
       this.audio.playCoin();
-      this.popupAtWorld(`+${count} ke Kotak (${total}g)`, POIS.shippingBin.x, 1.8, POIS.shippingBin.z, '#ffda59');
-      this.cb.onToast(`${count} hasil dimasukkan ke Kotak Kirim (${total}g cair saat tidur).`, 'success');
+      this.popupAtWorld(`+${count} (+${total}g!)`, POIS.shippingBin.x, 1.8, POIS.shippingBin.z, '#ffda59');
+      this.cb.onToast(`${count} hasil masuk Kotak Kirim (estimasi +${total}g termasuk Bonus Kirim +10%!).`, 'success');
       this.persistSave();
       this.emitHud();
     } else {
@@ -885,18 +1033,28 @@ export class GameEngine {
   }
 
   private feedAllAnimals(): void {
-    let fedCount = 0;
-    for (const a of this.state.animals) {
-      if (!a.fedToday) {
-        a.fedToday = true;
-        fedCount++;
-      }
+    const unfed = this.state.animals.filter((a) => !a.fedToday);
+    if (unfed.length === 0) {
+      this.cb.onToast('Palung pakan sudah penuh untuk hari ini!', 'info');
+      return;
     }
+    const cost = unfed.length * FEED_COST_PER_ANIMAL;
+    let usedWildGrass = false;
+    if (this.state.gold >= cost) {
+      this.state.gold -= cost;
+    } else {
+      usedWildGrass = true;
+    }
+    unfed.forEach((a) => {
+      a.fedToday = true;
+    });
     this.world.feedHayMesh.visible = true;
     this.audio.playPlant();
     this.spawnBurst(POIS.feedTrough.x, 0.8, POIS.feedTrough.z, 0xf4cf58, 10, 2.8);
     this.cb.onToast(
-      fedCount > 0 ? `Semua hewan (${fedCount}) sudah diberi makan!` : 'Palung pakan sudah penuh untuk hari ini!',
+      usedWildGrass
+        ? `Rumput liar dikumpulkan untuk ${unfed.length} hewan (emas tipis).`
+        : `${unfed.length} hewan diberi pakan (-${cost}g)! Besok siap panen telur/susu.`,
       'success'
     );
     this.persistSave();
@@ -939,10 +1097,18 @@ export class GameEngine {
       this.state.reefTrashCleared = Math.min(this.state.reefTrashTotal, this.state.reefTrashCleared + 1);
       this.audio.playWater();
       this.spawnBurst(node.x, 0.4, node.z, 0x72efdd, 14, 3.6);
-      this.state.gold += 30;
-      this.state.totalEarnedAllTime += 30;
-      this.popupAtWorld('Karang Bersih! +30g', node.x, 1.4, node.z, '#7ef9ff');
+      this.state.gold += 20;
+      this.state.totalEarnedAllTime += 20;
+      this.popupAtWorld('Karang Bersih! +20g', node.x, 1.4, node.z, '#7ef9ff');
       this.updateCoralVisualHealth();
+      if (this.state.reefTrashCleared >= this.state.reefTrashTotal && !this.state.reefRewardClaimed) {
+        this.state.reefRewardClaimed = true;
+        this.state.gold += 250;
+        this.state.totalEarnedAllTime += 250;
+        this.state.items.pearl += 2;
+        this.audio.playNewDay();
+        this.cb.onToast('Terumbu Karang pulih 100%! Bonus konservasi +250g & +2 Mutiara!', 'success');
+      }
     } else {
       const itemId: ItemId = node.kind;
       this.state.items[itemId] += 1;
@@ -961,12 +1127,30 @@ export class GameEngine {
       this.state.npcTalkedDay[npcId] = this.state.day;
       this.state.npcHearts[npcId] = Math.min(5, Math.round((this.state.npcHearts[npcId] + 0.2) * 10) / 10);
     }
+
+    // Trigger unlocked NPC Heart Event automatically if player reached >= minHearts!
+    const unlockedEvent = NPC_HEART_EVENTS.find(
+      (ev) => ev.npcId === npcId && this.state.npcHearts[npcId] >= ev.minHearts && !this.state.completedEvents.includes(ev.id)
+    );
+    if (unlockedEvent) {
+      this.audio.playNewDay();
+      this.cb.onOpenHeartEvent(unlockedEvent);
+      this.persistSave();
+      this.emitHud();
+      return;
+    }
+
     const isFest = getFestivalForDay(this.state.day) !== null;
+    const isBirthday = NPC_BIRTHDAYS[npcId].seasonDay === getSeasonDay(this.state.day);
     const stop = getNpcScheduleTarget(npcId, this.state.timeMinutes, this.state.weather, isFest);
-    const useFriendLine = !isFest && this.state.npcHearts[npcId] >= 3 && Math.random() < 0.45;
-    const line = useFriendLine ? FRIEND_LINES[npcId] : stop.dialogLine || npc.greetings[this.state.day % npc.greetings.length];
+    const useFriendLine = !isFest && !isBirthday && this.state.npcHearts[npcId] >= 3 && Math.random() < 0.45;
+    const line = isBirthday
+      ? `Hari ini ulang tahunku lho! ${stop.dialogLine}`
+      : useFriendLine
+        ? FRIEND_LINES[npcId]
+        : stop.dialogLine || npc.greetings[this.state.day % npc.greetings.length];
     this.audio.playClick();
-    this.cb.onOpenNpcDialog(npcId, line, stop.activityLabel);
+    this.cb.onOpenNpcDialog(npcId, line, isBirthday ? 'Ulang Tahun! (Hadiah 2×)' : stop.activityLabel);
     this.persistSave();
     this.emitHud();
   }
@@ -989,8 +1173,9 @@ export class GameEngine {
       (Object.keys(this.state.shippedToday) as ItemId[]).forEach((id) => {
         const qty = this.state.shippedToday[id];
         if (qty > 0) {
-          shipped.push({ itemId: id, qty, unitPrice: ITEMS[id].sellPrice });
-          totalEarned += qty * ITEMS[id].sellPrice;
+          const unitPrice = getEffectiveSellPrice(id, completedDay, true);
+          shipped.push({ itemId: id, qty, unitPrice });
+          totalEarned += qty * unitPrice;
         }
       });
 
@@ -2048,12 +2233,18 @@ export class GameEngine {
     (Object.keys(this.state.shippedToday) as ItemId[]).forEach((id) => {
       const q = this.state.shippedToday[id];
       shippedCount += q;
-      shippedValue += q * ITEMS[id].sellPrice;
+      shippedValue += q * getEffectiveSellPrice(id, this.state.day, true);
     });
     const currentFestival = getFestivalForDay(this.state.day);
     const nextFest = getNextFestival(this.state.day);
     const reefHealthPct =
       this.state.reefTrashTotal > 0 ? Math.round((this.state.reefTrashCleared / this.state.reefTrashTotal) * 100) : 100;
+    const seasonDay = getSeasonDay(this.state.day);
+    const todayBirthdayNpc = NPC_ORDER.find((id) => NPC_BIRTHDAYS[id].seasonDay === seasonDay) ?? null;
+    const trend = getMarketTrendForDay(this.state.day, currentFestival?.kind === 'market');
+    const availableHeartEventNpcIds = NPC_HEART_EVENTS.filter(
+      (ev) => this.state.npcHearts[ev.npcId] >= ev.minHearts && !this.state.completedEvents.includes(ev.id)
+    ).map((ev) => ev.npcId);
 
     this.cb.onHudUpdate({
       started: this.started,
@@ -2061,7 +2252,7 @@ export class GameEngine {
       mineFloor: this.state.mineFloor,
       reefHealthPct,
       day: this.state.day,
-      seasonDay: getSeasonDay(this.state.day),
+      seasonDay,
       seasonName: getSeasonName(this.state.day),
       timeText: formatTime(this.state.timeMinutes),
       weather: this.state.weather,
@@ -2086,6 +2277,10 @@ export class GameEngine {
       festivalClaimed: currentFestival ? this.state.festivalClaimedDays.includes(this.state.day) : false,
       nextFestivalDay: nextFest.targetDay,
       nextFestivalName: nextFest.festival.name,
+      marketTrendLabel: trend.label,
+      todayBirthdayNpc,
+      completedEvents: [...this.state.completedEvents],
+      availableHeartEventNpcIds,
       shippedTodayCount: shippedCount,
       shippedTodayValue: shippedValue,
       context: this.getContextPrompt(),
@@ -2117,6 +2312,8 @@ export class GameEngine {
         npcTalkedDay: { ...base.npcTalkedDay, ...parsed.npcTalkedDay },
         npcGiftedDay: { ...base.npcGiftedDay, ...parsed.npcGiftedDay },
         festivalClaimedDays: Array.isArray(parsed.festivalClaimedDays) ? parsed.festivalClaimedDays : [],
+        completedEvents: Array.isArray(parsed.completedEvents) ? parsed.completedEvents : [],
+        reefRewardClaimed: Boolean(parsed.reefRewardClaimed),
       };
     } catch {
       return null;

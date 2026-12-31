@@ -14,7 +14,15 @@ import {
   PICKAXE_UPGRADE_GOLD,
   TOOLS,
   WATER_UPGRADE_COST,
+  getEffectiveSellPrice,
 } from '../game/data';
+import {
+  CALENDAR_FESTIVALS,
+  LANTERN_WISHES,
+  NPC_BIRTHDAYS,
+  NPC_HEART_EVENTS,
+  type HeartEventDef,
+} from '../game/events';
 import type { GameEngine } from '../game/engine';
 import type { DailySummary, HudSnapshot, ItemId, NpcId } from '../game/types';
 import { ITEM_ICONS, TOOL_ICONS, UI_ICONS } from './icons';
@@ -31,6 +39,7 @@ export class HudController {
   private btnStart = document.getElementById('btn-start')!;
   private btnContinue = document.getElementById('btn-continue')!;
 
+  private hudClockCard = document.getElementById('hud-clock-card')!;
   private weatherIcon = document.getElementById('weather-icon')!;
   private hudDay = document.getElementById('hud-day')!;
   private hudTime = document.getElementById('hud-time')!;
@@ -68,6 +77,18 @@ export class HudController {
   private cafeContent = document.getElementById('cafe-content')!;
   private cafeGold = document.getElementById('cafe-gold')!;
   private cafeStamina = document.getElementById('cafe-stamina')!;
+  private calendarModal = document.getElementById('calendar-modal')!;
+  private calTitle = document.getElementById('cal-title')!;
+  private calendarContent = document.getElementById('calendar-content')!;
+  private calTrendFoot = document.getElementById('cal-trend-foot')!;
+  private festivalModal = document.getElementById('festival-modal')!;
+  private festTitle = document.getElementById('fest-title')!;
+  private festSubtitle = document.getElementById('fest-subtitle')!;
+  private festivalContent = document.getElementById('festival-content')!;
+  private eventModal = document.getElementById('event-modal')!;
+  private eventTitle = document.getElementById('event-title')!;
+  private eventSubtitle = document.getElementById('event-subtitle')!;
+  private eventContent = document.getElementById('event-content')!;
   private dialogModal = document.getElementById('dialog-modal')!;
   private dialogAvatar = document.getElementById('dialog-avatar')!;
   private dialogName = document.getElementById('dialog-name')!;
@@ -162,6 +183,7 @@ export class HudController {
     });
     this.btnFestival.addEventListener('click', () => this.engine.claimFestival());
 
+    this.hudClockCard.addEventListener('click', () => this.openCalendar());
     document.getElementById('btn-bag')!.addEventListener('click', () => this.openBag());
     document.getElementById('btn-shop')!.addEventListener('click', () => this.openShop('buy'));
     document.getElementById('btn-audio')!.addEventListener('click', () => this.engine.toggleAudio());
@@ -172,6 +194,9 @@ export class HudController {
     document.getElementById('btn-close-shop')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-close-bag')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-close-cafe')!.addEventListener('click', () => this.closeModals());
+    document.getElementById('btn-close-calendar')!.addEventListener('click', () => this.closeModals());
+    document.getElementById('btn-close-festival')!.addEventListener('click', () => this.closeModals());
+    document.getElementById('btn-close-event')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-next-day')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-reset-save')!.addEventListener('click', () => {
       this.closeModals();
@@ -399,27 +424,40 @@ export class HudController {
       });
     } else if (this.activeShopTab === 'sell') {
       const entries = (Object.keys(s.items) as ItemId[]).filter((id) => s.items[id] > 0);
+      const trendHtml = `<div class="trend-banner">
+        <span>Tren Hari Ini: ${s.marketTrendLabel}</span>
+        <span>Kotak Kirim +10%</span>
+      </div>`;
       if (entries.length === 0) {
-        this.shopContent.innerHTML = `<div class="shop-row"><div class="shop-row-info"><strong>Tas hasil masih kosong</strong><span>Panen kebun, ambil telur/susu, tambang ore, selam terumbu, atau memancing!</span></div></div>`;
+        this.shopContent.innerHTML =
+          trendHtml +
+          `<div class="shop-row"><div class="shop-row-info"><strong>Tas hasil masih kosong</strong><span>Panen kebun, ambil telur/susu, tambang ore, selam terumbu, atau memancing!</span></div></div>`;
         return;
       }
-      this.shopContent.innerHTML = entries
-        .map((id) => {
-          const def = ITEMS[id];
-          const qty = s.items[id];
-          return `<div class="shop-row">
-            <div class="shop-row-icon"><span class="icon-slot icon-md">${ITEM_ICONS[id]}</span></div>
-            <div class="shop-row-info">
-              <strong>${def.name} ×${qty}</strong>
-              <span>Harga satuan ${def.sellPrice}g (total ${def.sellPrice * qty}g)</span>
-            </div>
-            <div class="shop-row-actions">
-              <button type="button" class="btn-leaf" data-sell="${id}" data-qty="1">Jual 1</button>
-              ${qty > 1 ? `<button type="button" class="btn-ghost" data-sell="${id}" data-qty="${qty}">Semua</button>` : ''}
-            </div>
-          </div>`;
-        })
-        .join('');
+      this.shopContent.innerHTML =
+        trendHtml +
+        entries
+          .map((id) => {
+            const def = ITEMS[id];
+            const qty = s.items[id];
+            const unitPrice = getEffectiveSellPrice(id, s.day, false);
+            const boosted = unitPrice > def.sellPrice;
+            const priceText = boosted
+              ? `<span class="price-boost">${unitPrice}g ▲</span> (normal ${def.sellPrice}g) • total ${unitPrice * qty}g`
+              : `Harga satuan ${unitPrice}g (total ${unitPrice * qty}g)`;
+            return `<div class="shop-row">
+              <div class="shop-row-icon"><span class="icon-slot icon-md">${ITEM_ICONS[id]}</span></div>
+              <div class="shop-row-info">
+                <strong>${def.name} ×${qty}</strong>
+                <span>${priceText}</span>
+              </div>
+              <div class="shop-row-actions">
+                <button type="button" class="btn-leaf" data-sell="${id}" data-qty="1">Jual 1</button>
+                ${qty > 1 ? `<button type="button" class="btn-ghost" data-sell="${id}" data-qty="${qty}">Semua</button>` : ''}
+              </div>
+            </div>`;
+          })
+          .join('');
       this.shopContent.querySelectorAll('[data-sell]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const el = btn as HTMLButtonElement;
@@ -567,13 +605,19 @@ export class HudController {
             <strong>Hari Ini: ${s.currentFestival.name}!</strong>
             <span>${s.currentFestival.description}</span>
           </div>
-          ${s.festivalClaimed ? `<button type="button" class="btn-ghost" disabled>Selesai</button>` : `<button type="button" class="btn-primary" id="bag-claim-fest">Rayakan!</button>`}
+          <div class="shop-row-actions">
+            ${s.festivalClaimed ? `<button type="button" class="btn-ghost" disabled>Selesai</button>` : `<button type="button" class="btn-primary" id="bag-claim-fest">Rayakan!</button>`}
+            <button type="button" class="btn-ghost" id="bag-open-cal">Kalender</button>
+          </div>
         </div>`
       : `<div class="shop-row">
           <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
           <div class="shop-row-info">
             <strong>Festival Berikutnya: ${s.nextFestivalName}</strong>
             <span>Hari ke-${s.nextFestivalDay} musim ${s.seasonName} (sekarang Hari ${s.seasonDay})</span>
+          </div>
+          <div class="shop-row-actions">
+            <button type="button" class="btn-secondary" id="bag-open-cal">Kalender</button>
           </div>
         </div>`;
 
@@ -583,10 +627,14 @@ export class HudController {
         const npc = NPCS[id];
         const hearts = s.npcHearts[id];
         const filled = Math.floor(hearts);
+        const badges: string[] = [];
+        if (s.todayBirthdayNpc === id) badges.push('🎂 Ultah!');
+        if (s.availableHeartEventNpcIds.includes(id)) badges.push('★ Event Siap!');
+        const badgeText = badges.length > 0 ? ` <span class="activity-badge" style="margin:0 0 0 4px;">${badges.join(' • ')}</span>` : '';
         return `<div class="shop-row">
           <div class="shop-row-icon" style="background:${npc.color};color:#fff;font-weight:800">${npc.name[0]}</div>
           <div class="shop-row-info">
-            <strong>${npc.name} · ${npc.role}</strong>
+            <strong>${npc.name} · ${npc.role}${badgeText}</strong>
             <span class="heart-row">${'♥'.repeat(filled)}${'♡'.repeat(5 - filled)} (${hearts}/5)</span>
             <span>Suka: ${npc.favorites.map((f) => ITEMS[f].name.split(' ')[0]).join(', ')}</span>
           </div>
@@ -609,7 +657,7 @@ export class HudController {
 
     const shipCard =
       s.shippedTodayCount > 0
-        ? `<div class="shop-row"><div class="shop-row-info"><strong>Kotak Kirim Hari Ini: ${s.shippedTodayCount} barang</strong><span>Akan dicairkan +${s.shippedTodayValue}g saat tidur.</span></div></div>`
+        ? `<div class="shop-row"><div class="shop-row-info"><strong>Kotak Kirim Hari Ini: ${s.shippedTodayCount} barang</strong><span>Akan dicairkan +${s.shippedTodayValue}g saat tidur (termasuk +10%).</span></div></div>`
         : '';
 
     const itemsHtml =
@@ -621,7 +669,7 @@ export class HudController {
                 <div class="shop-row-icon"><span class="icon-slot icon-md">${ITEM_ICONS[id]}</span></div>
                 <div class="shop-row-info">
                   <strong>${ITEMS[id].name} ×${s.items[id]}</strong>
-                  <span>Nilai jual ${ITEMS[id].sellPrice}g / pcs</span>
+                  <span>Nilai jual ${getEffectiveSellPrice(id, s.day, false)}g / pcs</span>
                 </div>
               </div>`
             )
@@ -643,9 +691,11 @@ export class HudController {
 
     this.bagContent.innerHTML = stats + festHtml + npcsHtml + aniHtml + shipCard + itemsHtml + seedsHtml;
 
+    document.getElementById('bag-open-cal')?.addEventListener('click', () => this.openCalendar());
     document.getElementById('bag-claim-fest')?.addEventListener('click', () => {
+      const kind = s.currentFestival?.kind;
       this.engine.claimFestival();
-      this.openBag();
+      if (kind === 'market') this.openBag();
     });
     this.bagContent.querySelectorAll('[data-use-seed]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -755,6 +805,236 @@ export class HudController {
     });
   }
 
+  openCalendar(): void {
+    if (!this.latest) return;
+    const s = this.latest;
+    this.closeAllInnerModals();
+    this.modalBackdrop.classList.remove('hidden');
+    this.calendarModal.classList.remove('hidden');
+    this.engine.setPaused(true);
+
+    this.calTitle.textContent = `Kalender Musim ${s.seasonName}`;
+    this.calTrendFoot.textContent = s.marketTrendLabel;
+
+    const bdayNote = s.todayBirthdayNpc
+      ? `<span>🎂 Ultah ${NPCS[s.todayBirthdayNpc].name} (2×♥)</span>`
+      : `<span>Hari ke-${s.seasonDay} dari 14</span>`;
+    const trendBanner = `<div class="trend-banner">
+      <span>Tren: ${s.marketTrendLabel}</span>
+      ${bdayNote}
+    </div>`;
+
+    const bdayByDay = new Map<number, { npcId: NpcId; label: string }>();
+    NPC_ORDER.forEach((npcId) => {
+      const b = NPC_BIRTHDAYS[npcId];
+      bdayByDay.set(b.seasonDay, { npcId, label: b.label });
+    });
+
+    const cells: string[] = [];
+    for (let d = 1; d <= 14; d++) {
+      const fest = CALENDAR_FESTIVALS.find((f) => f.seasonDay === d);
+      const bday = bdayByDay.get(d);
+      const classes = ['cal-cell'];
+      if (d === s.seasonDay) classes.push('today');
+      if (fest) classes.push('fest');
+      else if (bday) classes.push('bday');
+
+      const tags: string[] = [];
+      if (fest) tags.push(`🎉 ${fest.shortName}`);
+      if (bday) tags.push(`🎂 ${NPCS[bday.npcId].name}`);
+      if (d === s.seasonDay && tags.length === 0) tags.push('Hari Ini');
+
+      cells.push(`<div class="${classes.join(' ')}" title="${fest ? fest.name : bday ? bday.label : `Hari ${d}`}">
+        <span class="cal-num">${d}</span>
+        ${tags.map((t) => `<span class="cal-tag">${t}</span>`).join('')}
+      </div>`);
+    }
+
+    const festListHtml =
+      `<div class="section-label">Festival Musim ${s.seasonName}</div>` +
+      CALENDAR_FESTIVALS.map((f) => {
+        const isToday = f.seasonDay === s.seasonDay;
+        const done = isToday && s.festivalClaimed;
+        return `<div class="shop-row${isToday ? ' fest-card' : ''}">
+          <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
+          <div class="shop-row-info">
+            <strong>Hari ${f.seasonDay} · ${f.name}</strong>
+            <span>${f.description}</span>
+          </div>
+          ${
+            isToday && !done
+              ? `<div class="shop-row-actions"><button type="button" class="btn-primary" id="cal-claim-fest">Ikut!</button></div>`
+              : done
+                ? `<button type="button" class="btn-ghost" disabled>Selesai</button>`
+                : ''
+          }
+        </div>`;
+      }).join('');
+
+    const eventsHtml =
+      `<div class="section-label">Event Hati Warga</div>` +
+      NPC_HEART_EVENTS.map((ev) => {
+        const npc = NPCS[ev.npcId];
+        const done = s.completedEvents.includes(ev.id);
+        const hearts = s.npcHearts[ev.npcId];
+        const ready = !done && hearts >= ev.minHearts;
+        const statusText = done
+          ? 'Selesai ✓'
+          : ready
+            ? `Siap! (Bicara dengan ${npc.name})`
+            : `Butuh ${ev.minHearts}♥ (${hearts}/${ev.minHearts})`;
+        return `<div class="shop-row">
+          <div class="shop-row-icon" style="background:${npc.color};color:#fff;font-weight:800">${npc.name[0]}</div>
+          <div class="shop-row-info">
+            <strong>${ev.title} (${npc.name})</strong>
+            <span>${statusText}</span>
+          </div>
+        </div>`;
+      }).join('');
+
+    this.calendarContent.innerHTML =
+      trendBanner + `<div class="cal-grid">${cells.join('')}</div>` + festListHtml + eventsHtml;
+
+    document.getElementById('cal-claim-fest')?.addEventListener('click', () => {
+      const kind = s.currentFestival?.kind;
+      this.engine.claimFestival();
+      if (kind === 'market') this.openCalendar();
+    });
+  }
+
+  openFestival(): void {
+    if (!this.latest) return;
+    const s = this.latest;
+    const fest = s.currentFestival;
+    if (!fest) return;
+    this.closeAllInnerModals();
+    this.modalBackdrop.classList.remove('hidden');
+    this.festivalModal.classList.remove('hidden');
+    this.engine.setPaused(true);
+
+    this.festTitle.textContent = fest.name;
+    this.festSubtitle.textContent = fest.description;
+
+    const showResult = (msg: string) => {
+      this.festivalContent.innerHTML = `
+        <div class="shop-row fest-card">
+          <div class="shop-row-info">
+            <strong>Acara Selesai!</strong>
+            <span>${msg || 'Terima kasih sudah berpartisipasi hari ini!'}</span>
+          </div>
+        </div>
+        <button type="button" class="btn-primary btn-lg" id="fest-done-close">Tutup</button>
+      `;
+      document.getElementById('fest-done-close')!.addEventListener('click', () => this.closeModals());
+    };
+
+    if (fest.kind === 'harvest') {
+      const crops = (Object.keys(s.items) as ItemId[]).filter(
+        (id) => s.items[id] > 0 && ITEMS[id].category === 'crop'
+      );
+      const cropBtns = crops
+        .map(
+          (id) => `<button type="button" class="event-choice-btn" data-fest-crop="${id}">
+            Serahkan 1× ${ITEMS[id].name} (punya ${s.items[id]})
+          </button>`
+        )
+        .join('');
+      this.festivalContent.innerHTML = `
+        <p style="margin:0;font-size:0.88rem;line-height:1.45;color:#543e2d;">
+          Pilih hasil panen terbaikmu untuk dinilai juri! <strong>Nanas Emas</strong> berpeluang besar jadi Juara 1.
+        </p>
+        ${cropBtns}
+        <button type="button" class="event-choice-btn" data-fest-crop="">
+          Ikut meramaikan sebagai peserta (tanpa menyerahkan item)
+        </button>
+      `;
+      this.festivalContent.querySelectorAll('[data-fest-crop]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = (btn as HTMLButtonElement).dataset.festCrop;
+          const res = this.engine.submitHarvestContest(val ? (val as ItemId) : undefined);
+          showResult(res);
+        });
+      });
+    } else if (fest.kind === 'fishing') {
+      const catches = (Object.keys(s.items) as ItemId[]).filter(
+        (id) => s.items[id] > 0 && (ITEMS[id].category === 'fish' || ITEMS[id].category === 'sea')
+      );
+      const catchBtns = catches
+        .map(
+          (id) => `<button type="button" class="event-choice-btn" data-fest-fish="${id}">
+            Tunjukkan 1× ${ITEMS[id].name} (punya ${s.items[id]})
+          </button>`
+        )
+        .join('');
+      this.festivalContent.innerHTML = `
+        <p style="margin:0;font-size:0.88rem;line-height:1.45;color:#543e2d;">
+          Tunjukkan tangkapan laut terbaikmu kepada juri dermaga! <strong>Ikan Koi Laut</strong> menjadi incaran Juara 1.
+        </p>
+        ${catchBtns}
+        <button type="button" class="event-choice-btn" data-fest-fish="">
+          Ikut lomba sebagai peserta (tanpa menyerahkan item)
+        </button>
+      `;
+      this.festivalContent.querySelectorAll('[data-fest-fish]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = (btn as HTMLButtonElement).dataset.festFish;
+          const res = this.engine.submitFishingContest(val ? (val as ItemId) : undefined);
+          showResult(res);
+        });
+      });
+    } else if (fest.kind === 'lantern') {
+      this.festivalContent.innerHTML = `
+        <p style="margin:0;font-size:0.88rem;line-height:1.45;color:#543e2d;">
+          Lentera-lentera mulai mengapung di teluk Pulau Karang. Pilih harapan terbaikmu malam ini:
+        </p>
+        ${LANTERN_WISHES.map(
+          (w) => `<button type="button" class="event-choice-btn" data-wish="${w.id}">${w.label}</button>`
+        ).join('')}
+      `;
+      this.festivalContent.querySelectorAll('[data-wish]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const res = this.engine.makeLanternWish((btn as HTMLButtonElement).dataset.wish!);
+          showResult(res);
+        });
+      });
+    }
+  }
+
+  openHeartEvent(ev: HeartEventDef): void {
+    const npc = NPCS[ev.npcId];
+    this.closeAllInnerModals();
+    this.modalBackdrop.classList.remove('hidden');
+    this.eventModal.classList.remove('hidden');
+    this.engine.setPaused(true);
+
+    this.eventTitle.textContent = ev.title;
+    this.eventSubtitle.textContent = `${npc.name} · Event Pertemanan`;
+    this.eventContent.innerHTML = `
+      <p style="margin:0;font-size:0.9rem;line-height:1.5;color:#4a3525;">${ev.prompt}</p>
+      ${ev.choices
+        .map(
+          (ch, idx) => `<button type="button" class="event-choice-btn" data-ev-choice="${idx}">${ch.label}</button>`
+        )
+        .join('')}
+    `;
+    this.eventContent.querySelectorAll('[data-ev-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number((btn as HTMLButtonElement).dataset.evChoice);
+        const outcome = this.engine.completeHeartEvent(ev.id, idx);
+        this.eventContent.innerHTML = `
+          <div class="shop-row fest-card">
+            <div class="shop-row-info">
+              <strong>${npc.name}</strong>
+              <span>${outcome}</span>
+            </div>
+          </div>
+          <button type="button" class="btn-primary btn-lg" id="ev-done-close">Tutup</button>
+        `;
+        document.getElementById('ev-done-close')!.addEventListener('click', () => this.closeModals());
+      });
+    });
+  }
+
   openDaySummary(summary: DailySummary): void {
     this.closeAllInnerModals();
     this.modalBackdrop.classList.remove('hidden');
@@ -795,6 +1075,9 @@ export class HudController {
     this.shopModal.classList.add('hidden');
     this.bagModal.classList.add('hidden');
     this.cafeModal.classList.add('hidden');
+    this.calendarModal.classList.add('hidden');
+    this.festivalModal.classList.add('hidden');
+    this.eventModal.classList.add('hidden');
     this.dialogModal.classList.add('hidden');
     this.summaryModal.classList.add('hidden');
   }

@@ -1118,4 +1118,113 @@ button:active {
   font-weight: 800;
 }
 
+/* Calendar Grid & Events */
+.day-pill-btn {
+  color: var(--ink);
+  text-align: left;
+}
+.day-pill-btn:hover {
+  background: #fffdf6;
+  transform: translateY(-1px);
+}
+
+.trend-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #e0f9f1, #fff3c7);
+  border: 1.5px solid rgba(40, 140, 110, 0.25);
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #1f4f42;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cal-cell {
+  background: #f7ebd3;
+  border: 1.5px solid rgba(145, 98, 52, 0.16);
+  border-radius: 12px;
+  padding: 6px 4px;
+  min-height: 58px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  text-align: center;
+}
+.cal-cell.today {
+  background: #fffaf0;
+  border: 2px solid var(--coral);
+  box-shadow: 0 4px 10px rgba(255, 110, 94, 0.25);
+}
+.cal-cell.fest {
+  background: #fff0b8;
+  border-color: rgba(217, 138, 28, 0.45);
+}
+.cal-cell.bday {
+  background: #ffe6ee;
+  border-color: rgba(224, 92, 128, 0.35);
+}
+.cal-num {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #3c2a1e;
+}
+.cal-tag {
+  font-size: 0.6rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #6b4b2f;
+}
+.cal-cell.fest .cal-tag {
+  color: #965700;
+}
+.cal-cell.bday .cal-tag {
+  color: #a63459;
+}
+
+.event-choice-btn {
+  width: 100%;
+  text-align: left;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: #f6e7cb;
+  border: 1.5px solid rgba(145, 98, 52, 0.2);
+  color: #3c2a1e;
+  font-weight: 800;
+  font-size: 0.88rem;
+}
+.event-choice-btn:hover {
+  background: #ffebc1;
+  border-color: var(--coral);
+}
+
+.price-boost {
+  color: #207d44;
+  font-weight: 800;
+}
+
+@media (max-width: 520px) {
+  .cal-grid {
+    gap: 4px;
+  }
+  .cal-cell {
+    min-height: 50px;
+    padding: 4px 2px;
+  }
+  .cal-tag {
+    font-size: 0.54rem;
+  }
+}
+
+
 

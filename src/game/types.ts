@@ -105,7 +105,7 @@ export interface FestivalDef {
   description: string;
   rewardGold: number;
   rewardItem: ItemId;
-  kind: 'harvest' | 'lantern';
+  kind: 'market' | 'harvest' | 'fishing' | 'lantern';
 }
 
 export interface AnimalState {
@@ -206,6 +206,8 @@ export interface SaveData {
   reefTrashCleared: number;
   reefTrashTotal: number;
   festivalClaimedDays: number[];
+  completedEvents: string[];
+  reefRewardClaimed: boolean;
   totalEarnedAllTime: number;
   totalHarvested: number;
   fishCaught: number;
@@ -283,6 +285,10 @@ export interface HudSnapshot {
   festivalClaimed: boolean;
   nextFestivalDay: number;
   nextFestivalName: string;
+  marketTrendLabel: string;
+  todayBirthdayNpc: NpcId | null;
+  completedEvents: string[];
+  availableHeartEventNpcIds: NpcId[];
   shippedTodayCount: number;
   shippedTodayValue: number;
   context: ContextPrompt;
