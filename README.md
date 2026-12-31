@@ -1,8 +1,9 @@
-# Pulau Karang — Cozy Island Farm v8 (3D Web & Android-Ready)
+# Pulau Karang — Cozy Island Farm v8.1 (3D Web & Android-Ready)
 
 Game bertani 3D *stylized* tropis berbasis web (**Three.js + TypeScript + Vite**) yang terinspirasi dari *Coral Island* dan *Harvest Moon: Back to Nature / SoS: FoMT*. Proyek ini sudah dilengkapi konfigurasi **Capacitor** sehingga siap di-port menjadi aplikasi **Android (APK/AAB)**.
 
-## Fitur Lengkap v8 (Sistem Afeksi 0–10♥, Pacaran & Pernikahan!)
+## Fitur Lengkap v8.1 (Desain Karakter Cartoon-Human & Afeksi/Pernikahan!)
+- **Desain Karakter Cartoon-Human (`character.ts`):** Pemain dan seluruh **6 NPC** (**Sari, Budi, Maya, Raka, Dewi, Nando**) dirombak dengan proporsi manusia kartun bergaya *cozy 3D* — kepala & torso *LatheGeometry* ramping, leher, bahu & lengan artikulasi lengkap dengan tangan/jempol, **kaki & sepatu animasi jalan** (termasuk rok/celana & kaus kaki), mata berlapis (iris warna unik, pupil, bulu mata, *catchlights* & kedip otomatis), alis, hidung mungil, senyum hangat, poni & gaya rambut unik (sanggul bunga Sari, kuncir kuda Maya, jenggot/kumis Kapten Nando, dsb.), serta detail pakaian khas & ransel petani.
 - **Sistem Afeksi & Status Hubungan (`romance.ts`):** Hati warga kini berkembang hingga **10♥** dengan warna & tingkat hubungan (**Kenalan → Teman → Sahabat → Akrab → Spesial → Pacar ♥ → Pasangan Hidup ♥**). Semua **6 warga** (**Sari, Budi, Maya, Raka, Dewi, Nando**) bisa diajak pacaran maupun dinikahi!
 - **Kalung Kerang (Pacaran) & Bulu Biru Karang (Menikah):** Beli di tab **Alat & Rumah** toko (**Kalung Kerang 350g**, syarat **≥ 4♥** untuk pacaran; **Bulu Biru Karang 1200g**, syarat **Rumah Lv.3 & ≥ 8♥** untuk melamar!).
 - **Upacara Pernikahan & Kehidupan Rumah Tangga:** Melamar membuka upacara pernikahan spesial di **Lapangan Kota Karang** (+0.5♥ semua warga!). Setelah menikah, pasanganmu tinggal di dalam **rumahmu (`home_interior`)**, menyambut dengan dialog hangat & memberi **Bekal Cinta (+35 Stamina + item khas) 1×/hari**!
