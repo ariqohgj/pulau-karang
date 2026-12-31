@@ -40,7 +40,7 @@ export type ZoneId =
   | 'cafe_interior'
   | 'maya_interior';
 
-export type NpcId = 'sari' | 'budi' | 'maya' | 'raka';
+export type NpcId = 'sari' | 'budi' | 'maya' | 'raka' | 'dewi' | 'nando';
 
 export type AnimalKind = 'chicken' | 'cow';
 
@@ -110,7 +110,7 @@ export interface HouseUpgradeDef {
   description: string;
 }
 
-export type FestivalKind = 'market' | 'harvest' | 'swim' | 'fishing' | 'lantern';
+export type FestivalKind = 'market' | 'cooking' | 'harvest' | 'swim' | 'fishing' | 'boat' | 'lantern';
 
 export interface FestivalDef {
   seasonDay: number;

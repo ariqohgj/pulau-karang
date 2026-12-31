@@ -2,7 +2,7 @@ import type { ItemDef, ItemId, NpcId } from './types';
 
 export interface CalendarEventDef {
   seasonDay: number;
-  kind: 'market' | 'harvest' | 'swim' | 'fishing' | 'lantern';
+  kind: 'market' | 'cooking' | 'harvest' | 'swim' | 'fishing' | 'boat' | 'lantern';
   name: string;
   shortName: string;
   description: string;
@@ -19,6 +19,15 @@ export const CALENDAR_FESTIVALS: CalendarEventDef[] = [
     description: 'Semua harga jual naik +20% hari ini! Kumpul di Lapangan Kota untuk Pesanan Kilat Pasar.',
     rewardGold: 120,
     rewardItem: 'strawberry',
+  },
+  {
+    seasonDay: 6,
+    kind: 'cooking',
+    name: 'Festival Memasak Karang',
+    shortName: 'Masak',
+    description: 'Kompetisi dapur Koki Dewi di Lapangan Kota! Racik bahan & jaga suhu api emas untuk mengalahkan warga.',
+    rewardGold: 320,
+    rewardItem: 'milk',
   },
   {
     seasonDay: 7,
@@ -48,6 +57,15 @@ export const CALENDAR_FESTIVALS: CalendarEventDef[] = [
     rewardItem: 'gold_ore',
   },
   {
+    seasonDay: 13,
+    kind: 'boat',
+    name: 'Balap Perahu Layar',
+    shortName: 'Perahu',
+    description: 'Regatta seru bareng Kapten Nando di Tepi Pantai! Hindari karang & tangkap angin emas sejauh mungkin.',
+    rewardGold: 340,
+    rewardItem: 'pearl',
+  },
+  {
     seasonDay: 14,
     kind: 'lantern',
     name: 'Festival Lentera Laut',
@@ -59,8 +77,10 @@ export const CALENDAR_FESTIVALS: CalendarEventDef[] = [
 ];
 
 export const NPC_BIRTHDAYS: Record<NpcId, { seasonDay: number; label: string }> = {
+  nando: { seasonDay: 2, label: 'Ultah Nando' },
   sari: { seasonDay: 3, label: 'Ultah Sari' },
   budi: { seasonDay: 5, label: 'Ultah Budi' },
+  dewi: { seasonDay: 8, label: 'Ultah Dewi' },
   maya: { seasonDay: 10, label: 'Ultah Maya' },
   raka: { seasonDay: 12, label: 'Ultah Raka' },
 };
@@ -198,6 +218,50 @@ export const NPC_HEART_EVENTS: HeartEventDef[] = [
         outcomeText: 'Pelanggan langsung jatuh cinta pada wangi tropisnya! Sari dan Raka berterima kasih atas ide kreatifmu.',
         hearts: { raka: 0.7, sari: 0.6 },
         gold: 150,
+      },
+    ],
+  },
+  {
+    id: 'event_dewi_spice',
+    npcId: 'dewi',
+    minHearts: 2,
+    title: 'Bumbu Rahasia Nusantara',
+    prompt:
+      'Koki Dewi mencicipi kuah panas dengan sendok kayunya: "Untuk Festival Memasak nanti, aku mau coba resep Sup Kelapa Emas. Kamu punya saran bahan utama?"',
+    choices: [
+      {
+        label: 'Tambahkan susu segar & nanas manis',
+        outcomeText: 'Dewi bersorak kegirangan! "Rasanya langsung meleleh di lidah! Ini hadiah terima kasih dari dapurku."',
+        hearts: { dewi: 1.0 },
+        items: { milk: 2, pineapple: 1 },
+      },
+      {
+        label: 'Bantu siapkan bahan bareng warga',
+        outcomeText: 'Aroma wangi menarik perhatian Raka dan Sari! Suasana dapur terasa makin hangat dan akrab.',
+        hearts: { dewi: 0.7, raka: 0.4, sari: 0.4 },
+        gold: 210,
+      },
+    ],
+  },
+  {
+    id: 'event_nando_compass',
+    npcId: 'nando',
+    minHearts: 2,
+    title: 'Kompas Tua Ombak Biru',
+    prompt:
+      'Kapten Nando menepuk lambung perahu kayunya di dermaga: "Layar utama perahu tua ini sedikit robek kena angin semalam. Mau bantu aku menjahitnya?"',
+    choices: [
+      {
+        label: 'Jahit layar bersama sambil dengar kisah laut',
+        outcomeText: 'Nando tertawa hangat! "Tanganmu cekatan juga seperti pelaut sejati. Ambil Mutiara keberuntungan ini!"',
+        hearts: { nando: 1.0 },
+        items: { pearl: 1, starfish: 1 },
+      },
+      {
+        label: 'Gunakan kayu kuat dari kebun untuk tiang baru',
+        outcomeText: 'Perahu jadi makin kokoh untuk Balap Perahu Layar! Nando menghadiahi ongkos bengkel dan memuji Budi.',
+        hearts: { nando: 0.7, budi: 0.5 },
+        gold: 240,
       },
     ],
   },

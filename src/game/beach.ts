@@ -324,17 +324,21 @@ export function buildBeachZone(textures: TextureBundle): BeachZoneRefs {
     palms.push(p);
   });
 
-  // Villagers cheering on the beach during Festival Renang!
+  // Villagers cheering on the beach during Festival Renang & Balap Perahu!
   const sari = createShopkeeperSari(textures.shadowBlob);
   const budi = createNpcCharacter('budi', textures.shadowBlob);
   const maya = createNpcCharacter('maya', textures.shadowBlob);
   const raka = createNpcCharacter('raka', textures.shadowBlob);
+  const dewi = createNpcCharacter('dewi', textures.shadowBlob);
+  const nando = createNpcCharacter('nando', textures.shadowBlob);
   sari.root.position.set(-3.2, 0, -0.2);
   budi.root.position.set(3.2, 0, -0.1);
   maya.root.position.set(-1.3, 0, 1.2);
   raka.root.position.set(2.0, 0, 0.9);
-  const npcs: Record<NpcId, NpcRig> = { sari, budi, maya, raka };
-  (['sari', 'budi', 'maya', 'raka'] as NpcId[]).forEach((id) => {
+  dewi.root.position.set(-2.2, 0, -2.1);
+  nando.root.position.set(0.8, 0, 1.4);
+  const npcs: Record<NpcId, NpcRig> = { sari, budi, maya, raka, dewi, nando };
+  (['sari', 'budi', 'maya', 'raka', 'dewi', 'nando'] as NpcId[]).forEach((id) => {
     npcs[id].root.traverse((o) => {
       o.userData = { kind: 'npc', npcId: id };
     });

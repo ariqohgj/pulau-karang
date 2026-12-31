@@ -307,7 +307,7 @@ function attachNpcBehavior(
   offArm: THREE.Group,
   speed: number,
   seed: number,
-  variant: 'sari' | 'budi' | 'maya' | 'raka'
+  variant: 'sari' | 'budi' | 'maya' | 'raka' | 'dewi' | 'nando'
 ): NpcRig {
   const update: NpcRig['update'] = (dt, elapsed, activity, targetX, targetZ, faceY, playerPos) => {
     const dx = targetX - root.position.x;
@@ -462,7 +462,7 @@ export function createShopkeeperSari(shadowTex: THREE.Texture): NpcRig {
 }
 
 export function createNpcCharacter(
-  variant: 'budi' | 'maya' | 'raka',
+  variant: 'budi' | 'maya' | 'raka' | 'dewi' | 'nando',
   shadowTex: THREE.Texture
 ): NpcRig {
   const root = new THREE.Group();
@@ -479,19 +479,55 @@ export function createNpcCharacter(
   root.add(body);
 
   const skinMat = new THREE.MeshStandardMaterial({
-    color: variant === 'budi' ? 0xdca074 : variant === 'raka' ? 0xe6af82 : 0xeeb68c,
+    color:
+      variant === 'budi'
+        ? 0xdca074
+        : variant === 'raka'
+          ? 0xe6af82
+          : variant === 'nando'
+            ? 0xd6966b
+            : variant === 'dewi'
+              ? 0xf2c29d
+              : 0xeeb68c,
     roughness: 0.65,
   });
   const outfitMat = new THREE.MeshStandardMaterial({
-    color: variant === 'budi' ? 0x4ca353 : variant === 'raka' ? 0xd97736 : 0x22a6bd,
+    color:
+      variant === 'budi'
+        ? 0x4ca353
+        : variant === 'raka'
+          ? 0xd97736
+          : variant === 'dewi'
+            ? 0xe85d75
+            : variant === 'nando'
+              ? 0x264653
+              : 0x22a6bd,
     roughness: 0.68,
   });
   const accentMat = new THREE.MeshStandardMaterial({
-    color: variant === 'budi' ? 0xf2c94c : variant === 'raka' ? 0xfff5e4 : 0xff8c69,
+    color:
+      variant === 'budi'
+        ? 0xf2c94c
+        : variant === 'raka'
+          ? 0xfff5e4
+          : variant === 'dewi'
+            ? 0xfff8f0
+            : variant === 'nando'
+              ? 0xffd166
+              : 0xff8c69,
     roughness: 0.6,
   });
   const hairMat = new THREE.MeshStandardMaterial({
-    color: variant === 'budi' ? 0x3b2418 : variant === 'raka' ? 0x4d2e1b : 0x243447,
+    color:
+      variant === 'budi'
+        ? 0x3b2418
+        : variant === 'raka'
+          ? 0x4d2e1b
+          : variant === 'dewi'
+            ? 0x5c2f24
+            : variant === 'nando'
+              ? 0xcbd2d9
+              : 0x243447,
     roughness: 0.78,
   });
 
@@ -500,8 +536,11 @@ export function createNpcCharacter(
   torso.castShadow = true;
   body.add(torso);
 
-  const sash = new THREE.Mesh(new THREE.BoxGeometry(0.46, variant === 'raka' ? 0.36 : 0.12, 0.46), accentMat);
-  sash.position.set(0, variant === 'raka' ? 0.36 : 0.44, variant === 'raka' ? 0.08 : 0);
+  const sash = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, variant === 'raka' || variant === 'dewi' ? 0.36 : 0.12, 0.46),
+    accentMat
+  );
+  sash.position.set(0, variant === 'raka' || variant === 'dewi' ? 0.36 : 0.44, variant === 'raka' || variant === 'dewi' ? 0.08 : 0);
   body.add(sash);
 
   const head = new THREE.Group();
@@ -527,6 +566,23 @@ export function createNpcCharacter(
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.31, 0.16, 12), accentMat);
     cap.position.set(0, 0.28, -0.02);
     head.add(cap);
+  } else if (variant === 'dewi') {
+    // Tall puffy white chef toque hat!
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.16, 14), accentMat);
+    band.position.y = 0.26;
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.31, 14, 10), accentMat);
+    puff.scale.set(1.05, 0.72, 1.05);
+    puff.position.y = 0.43;
+    head.add(band, puff);
+  } else if (variant === 'nando') {
+    // White & gold sea captain cap!
+    const capBase = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.3, 0.18, 14), new THREE.MeshStandardMaterial({ color: 0xf8fbff }));
+    capBase.position.set(0, 0.27, -0.02);
+    const goldBrim = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.28), accentMat);
+    goldBrim.position.set(0, 0.2, 0.24);
+    const badge = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), accentMat);
+    badge.position.set(0, 0.3, 0.3);
+    head.add(capBase, goldBrim, badge);
   } else {
     const visor = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.055, 8, 16), accentMat);
     visor.rotation.x = Math.PI / 2.2;
@@ -560,6 +616,23 @@ export function createNpcCharacter(
     const pad = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.3), new THREE.MeshStandardMaterial({ color: 0xf4e4c1 }));
     pad.position.set(0, -0.28, 0.16);
     waveArm.add(pad);
+  } else if (variant === 'dewi') {
+    // Wooden cooking spoon!
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.46, 6), new THREE.MeshStandardMaterial({ color: 0xb0723b }));
+    stem.position.set(0, -0.22, 0.12);
+    stem.rotation.x = -0.4;
+    const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), new THREE.MeshStandardMaterial({ color: 0xc98a4b }));
+    bowl.scale.set(0.9, 1.15, 0.45);
+    bowl.position.set(0, -0.02, 0.21);
+    waveArm.add(stem, bowl);
+  } else if (variant === 'nando') {
+    // Wooden boat oar!
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.72, 6), new THREE.MeshStandardMaterial({ color: 0x8f5d32 }));
+    pole.position.set(0, -0.18, 0.12);
+    pole.rotation.x = -0.2;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.3, 0.04), new THREE.MeshStandardMaterial({ color: 0xd9a76a }));
+    blade.position.set(0, -0.5, 0.18);
+    waveArm.add(pole, blade);
   } else {
     const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.14, 8), new THREE.MeshStandardMaterial({ color: 0xfff8ec }));
     mug.position.set(0, -0.28, 0.12);
@@ -579,7 +652,7 @@ export function createNpcCharacter(
     o.userData = tag;
   });
 
-  const seed = variant === 'budi' ? 1.5 : variant === 'maya' ? 3.1 : 4.7;
-  const speed = variant === 'budi' ? 2.55 : variant === 'maya' ? 2.4 : 2.25;
+  const seed = variant === 'budi' ? 1.5 : variant === 'maya' ? 3.1 : variant === 'dewi' ? 2.2 : variant === 'nando' ? 5.4 : 4.7;
+  const speed = variant === 'budi' ? 2.55 : variant === 'maya' ? 2.4 : variant === 'dewi' ? 2.3 : variant === 'nando' ? 2.15 : 2.25;
   return attachNpcBehavior(root, body, head, waveArm, offArm, speed, seed, variant);
 }

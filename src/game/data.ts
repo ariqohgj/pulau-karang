@@ -343,9 +343,39 @@ export const NPCS: Record<NpcId, NpcDef> = {
     giftThanks: 'Wah, bahan segar! Pas banget buat resep spesial Kafe Kelapa. Makasih banyak!',
     giftNeutral: 'Makasih ya! Mampir lagi kapan-kapan buat ngopi santai.',
   },
+  dewi: {
+    id: 'dewi',
+    name: 'Dewi',
+    role: 'Koki & Pembuat Roti',
+    color: '#e85d75',
+    favorites: ['egg', 'milk', 'strawberry'],
+    greetings: [
+      'Halo! Wangi roti panggang paling enak pas disantap bareng susu hangat pagi hari.',
+      'Jangan lupa mampir ke Festival Memasak Karang tanggal 6 di Lapangan Kota ya!',
+      'Kalau rumahmu sudah Lv.3, kamu bisa masak langsung di Dapur memakai bahan dari Kulkas!',
+      'Aku suka keliling kota nyari inspirasi bumbu segar dari kebun Sari dan Kafe Raka.',
+    ],
+    giftThanks: 'Wahhh, bahan berkualitas banget! Besok pasti kutambahkan ke menu spesialku!',
+    giftNeutral: 'Makasih banyak oleh-olehnya ya! Semoga harimu manis terus.',
+  },
+  nando: {
+    id: 'nando',
+    name: 'Nando',
+    role: 'Nahkoda & Nelayan',
+    color: '#2d6a8a',
+    favorites: ['fish_gold', 'fish_reef', 'pearl'],
+    greetings: [
+      'Ahoy! Angin timur lagi bagus banget buat berlayar hari ini.',
+      'Tiap tanggal 13 kita adakan Balap Perahu Layar di Tepi Pantai — jangan sampai ketinggalan!',
+      'Toko-toko di kota punya jadwal buka dan hari libur mingguan. Cek Kalender biar gak kecele!',
+      'Ikan Koi Laut paling gampang terpancing pas sore menjelang senja di dermaga kebunmu.',
+    ],
+    giftThanks: 'Mantap betul tangkapanmu, kawan! Ini cocok buat koleksi pelaut tua sepertiku.',
+    giftNeutral: 'Terima kasih banyak! Salam hangat dari dermaga bahari.',
+  },
 };
 
-export const NPC_ORDER: NpcId[] = ['sari', 'budi', 'maya', 'raka'];
+export const NPC_ORDER: NpcId[] = ['sari', 'budi', 'maya', 'raka', 'dewi', 'nando'];
 
 export const CAFE_ITEMS: { id: string; name: string; price: number; stamina: number; description: string }[] = [
   { id: 'juice', name: 'Es Jus Kelapa', price: 40, stamina: 45, description: 'Segar! Memulihkan +45 Stamina seketika.' },
@@ -552,9 +582,9 @@ export function createInitialSave(): SaveData {
     forages: createInitialForages(),
     animals: createInitialAnimals(),
     decorations: [],
-    npcHearts: { sari: 1, budi: 1, maya: 1, raka: 1 },
-    npcTalkedDay: { sari: 0, budi: 0, maya: 0, raka: 0 },
-    npcGiftedDay: { sari: 0, budi: 0, maya: 0, raka: 0 },
+    npcHearts: { sari: 1, budi: 1, maya: 1, raka: 1, dewi: 1, nando: 1 },
+    npcTalkedDay: { sari: 0, budi: 0, maya: 0, raka: 0, dewi: 0, nando: 0 },
+    npcGiftedDay: { sari: 0, budi: 0, maya: 0, raka: 0, dewi: 0, nando: 0 },
     mineFloor: 1,
     mineMaxFloor: 1,
     reefTrashCleared: 0,

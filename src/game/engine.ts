@@ -56,6 +56,7 @@ import {
   type BeachZoneRefs,
 } from './beach';
 import { FRIEND_LINES, getNpcScheduleTarget } from './npcBehavior';
+import { getShopOpenStatus, type ShopBuildingId } from './schedules';
 import {
   ISLAND_BOX_COLLIDERS,
   ISLAND_CIRCLE_COLLIDERS,
@@ -428,9 +429,27 @@ export class GameEngine {
     return enabled;
   }
 
+  private zoneToShopId(z: ZoneId): ShopBuildingId | null {
+    if (z === 'sari_interior') return 'sari';
+    if (z === 'budi_interior') return 'budi';
+    if (z === 'cafe_interior') return 'cafe';
+    if (z === 'maya_interior') return 'maya';
+    return null;
+  }
+
   // ---- Zone Switching (Farm <-> Kota Karang <-> Mine Cave <-> Coral Reef) ----
   enterZone(target: ZoneId): void {
     if (this.transitioning || this.zone === target) return;
+    const shopId = this.zoneToShopId(target);
+    if (shopId) {
+      const fest = getFestivalForDay(this.state.day);
+      const status = getShopOpenStatus(shopId, this.state.day, this.state.timeMinutes, fest?.name ?? null);
+      if (!status.open) {
+        this.audio.playError();
+        this.cb.onToast(status.reason, 'warn');
+        return;
+      }
+    }
     const origin = this.zone;
     this.transitioning = true;
     this.paused = true;
@@ -920,11 +939,11 @@ export class GameEngine {
       this.cb.onToast(`Acara ${fest.name} sudah kamu ikuti hari ini!`, 'info');
       return;
     }
-    if (fest.kind === 'swim' && this.zone !== 'beach') {
+    if ((fest.kind === 'swim' || fest.kind === 'boat') && this.zone !== 'beach') {
       this.enterZone('beach');
       return;
     }
-    if (fest.kind !== 'swim' && fest.kind !== 'fishing' && this.zone !== 'plaza') {
+    if (fest.kind !== 'swim' && fest.kind !== 'boat' && fest.kind !== 'fishing' && this.zone !== 'plaza') {
       this.enterZone('plaza');
       return;
     }
@@ -977,29 +996,41 @@ export class GameEngine {
             { npcId: 'raka', score: 120 + jitter(2, 15) },
             { npcId: 'budi', score: 90 + jitter(3, 15) },
           ]
-        : kind === 'harvest'
+        : kind === 'cooking'
           ? [
-              { npcId: 'sari', score: 175 + jitter(1, 20) },
-              { npcId: 'budi', score: 140 + jitter(2, 18) },
-              { npcId: 'raka', score: 110 + jitter(3, 15) },
+              { npcId: 'dewi', score: 185 + jitter(1, 20) },
+              { npcId: 'raka', score: 150 + jitter(2, 18) },
+              { npcId: 'sari', score: 118 + jitter(3, 15) },
             ]
-          : kind === 'swim'
+          : kind === 'harvest'
             ? [
-                { npcId: 'maya', score: 118 + jitter(1, 14) },
-                { npcId: 'raka', score: 102 + jitter(2, 12) },
-                { npcId: 'budi', score: 88 + jitter(3, 12) },
+                { npcId: 'sari', score: 175 + jitter(1, 20) },
+                { npcId: 'budi', score: 140 + jitter(2, 18) },
+                { npcId: 'raka', score: 110 + jitter(3, 15) },
               ]
-            : kind === 'fishing'
+            : kind === 'swim'
               ? [
-                  { npcId: 'maya', score: 168 + jitter(1, 18) },
-                  { npcId: 'budi', score: 130 + jitter(2, 18) },
-                  { npcId: 'raka', score: 95 + jitter(3, 17) },
+                  { npcId: 'maya', score: 118 + jitter(1, 14) },
+                  { npcId: 'raka', score: 102 + jitter(2, 12) },
+                  { npcId: 'budi', score: 88 + jitter(3, 12) },
                 ]
-              : [
-                  { npcId: 'sari', score: 116 + jitter(1, 12) },
-                  { npcId: 'budi', score: 96 + jitter(2, 10) },
-                  { npcId: 'raka', score: 78 + jitter(3, 10) },
-                ];
+              : kind === 'boat'
+                ? [
+                    { npcId: 'nando', score: 138 + jitter(1, 18) },
+                    { npcId: 'maya', score: 116 + jitter(2, 16) },
+                    { npcId: 'budi', score: 96 + jitter(3, 14) },
+                  ]
+                : kind === 'fishing'
+                  ? [
+                      { npcId: 'maya', score: 168 + jitter(1, 18) },
+                      { npcId: 'budi', score: 130 + jitter(2, 18) },
+                      { npcId: 'raka', score: 95 + jitter(3, 17) },
+                    ]
+                  : [
+                      { npcId: 'sari', score: 116 + jitter(1, 12) },
+                      { npcId: 'budi', score: 96 + jitter(2, 10) },
+                      { npcId: 'raka', score: 78 + jitter(3, 10) },
+                    ];
 
     const board: { name: string; score: number; color: string; isPlayer?: boolean }[] = [
       ...rivalsBase.map((r) => ({
@@ -1024,11 +1055,15 @@ export class GameEngine {
       const hostNpc: NpcId =
         kind === 'fishing' || kind === 'swim'
           ? 'maya'
-          : kind === 'market'
-            ? 'sari'
-            : kind === 'harvest'
-              ? 'budi'
-              : 'raka';
+          : kind === 'boat'
+            ? 'nando'
+            : kind === 'cooking'
+              ? 'dewi'
+              : kind === 'market'
+                ? 'sari'
+                : kind === 'harvest'
+                  ? 'budi'
+                  : 'raka';
       if (this.state.practiceRewardDays[kind] !== this.state.day) {
         this.state.practiceRewardDays[kind] = this.state.day;
         this.state.gold += 15;
@@ -1062,6 +1097,14 @@ export class GameEngine {
       this.state.seeds.strawberry += seeds;
       boostHearts(place === 1 ? 0.6 : 0.3);
       rewardText = `${rank}! +${gold}g${seeds ? ` + ${seeds} Bibit Stroberi` : ''} & semua harga jual +20% hari ini!`;
+    } else if (kind === 'cooking') {
+      const gold = place === 1 ? 520 : place === 2 ? 340 : place === 3 ? 250 : 160;
+      const milkBonus = place === 1 ? 2 : place === 2 ? 1 : 0;
+      this.state.gold += gold;
+      this.state.totalEarnedAllTime += gold;
+      if (milkBonus > 0) this.state.items.milk += milkBonus;
+      boostHearts(place === 1 ? 0.8 : place === 2 ? 0.6 : 0.4);
+      rewardText = `${rank}! +${gold}g${milkBonus ? ` + ${milkBonus} Susu Segar` : ''} & hati semua warga naik!`;
     } else if (kind === 'harvest') {
       const gold = place === 1 ? 480 : place === 2 ? 310 : place === 3 ? 220 : 150;
       this.state.gold += gold;
@@ -1077,6 +1120,14 @@ export class GameEngine {
       if (stars > 0) this.state.items.starfish += stars;
       boostHearts(place === 1 ? 0.8 : place === 2 ? 0.6 : 0.4);
       rewardText = `${rank}! +${gold}g${stars ? ` + ${stars} Bintang Laut` : ''} & hati semua warga naik!`;
+    } else if (kind === 'boat') {
+      const gold = place === 1 ? 560 : place === 2 ? 360 : place === 3 ? 260 : 170;
+      const pearls = place === 1 ? 1 : 0;
+      this.state.gold += gold;
+      this.state.totalEarnedAllTime += gold;
+      if (pearls > 0) this.state.items.pearl += pearls;
+      boostHearts(place === 1 ? 0.8 : place === 2 ? 0.6 : 0.4);
+      rewardText = `${rank}! +${gold}g${pearls ? ` + ${pearls} Mutiara Pulau` : ''} & hati semua warga naik!`;
     } else if (kind === 'fishing') {
       const gold = place === 1 ? 450 : place === 2 ? 290 : place === 3 ? 210 : 150;
       const ore = place === 1 ? 2 : place === 2 ? 1 : 0;
@@ -1375,7 +1426,11 @@ export class GameEngine {
         ? this.townZone.budi
         : npcId === 'maya'
           ? this.townZone.maya
-          : this.townZone.raka;
+          : npcId === 'dewi'
+            ? this.townZone.dewi
+            : npcId === 'nando'
+              ? this.townZone.nando
+              : this.townZone.raka;
   }
 
   private triggerTownAction(): void {
@@ -1428,10 +1483,16 @@ export class GameEngine {
 
   private openPlazaStageEvent(): void {
     const fest = getFestivalForDay(this.state.day);
-    if (fest && fest.kind !== 'swim' && fest.kind !== 'fishing' && !this.state.festivalClaimedDays.includes(this.state.day)) {
+    if (
+      fest &&
+      fest.kind !== 'swim' &&
+      fest.kind !== 'boat' &&
+      fest.kind !== 'fishing' &&
+      !this.state.festivalClaimedDays.includes(this.state.day)
+    ) {
       this.cb.onOpenFestival(fest.kind, false);
     } else {
-      const cycle: FestivalKind[] = ['market', 'harvest', 'lantern'];
+      const cycle: FestivalKind[] = ['market', 'cooking', 'harvest', 'lantern'];
       const pick = cycle[(this.state.day - 1) % cycle.length];
       this.cb.onOpenFestival(pick, true);
     }
@@ -1439,10 +1500,10 @@ export class GameEngine {
 
   private openBeachSwimEvent(): void {
     const fest = getFestivalForDay(this.state.day);
-    if (fest?.kind === 'swim' && !this.state.festivalClaimedDays.includes(this.state.day)) {
-      this.cb.onOpenFestival('swim', false);
+    if ((fest?.kind === 'swim' || fest?.kind === 'boat') && !this.state.festivalClaimedDays.includes(this.state.day)) {
+      this.cb.onOpenFestival(fest.kind, false);
     } else {
-      this.cb.onOpenFestival('swim', true);
+      this.cb.onOpenFestival(this.state.day % 2 === 0 ? 'boat' : 'swim', true);
     }
   }
 
@@ -1699,7 +1760,7 @@ export class GameEngine {
 
     const isFest = getFestivalForDay(this.state.day) !== null;
     const isBirthday = NPC_BIRTHDAYS[npcId].seasonDay === getSeasonDay(this.state.day);
-    const stop = getNpcScheduleTarget(npcId, this.state.timeMinutes, this.state.weather, isFest);
+    const stop = getNpcScheduleTarget(npcId, this.state.timeMinutes, this.state.weather, isFest, this.state.day);
     const useFriendLine = !isFest && !isBirthday && this.state.npcHearts[npcId] >= 3 && Math.random() < 0.45;
     const line = isBirthday
       ? `Hari ini ulang tahunku lho! ${stop.dialogLine}`
@@ -1790,7 +1851,7 @@ export class GameEngine {
       this.syncFestivalVisuals();
       const nextIsFest = getFestivalForDay(this.state.day) !== null;
       for (const id of NPC_ORDER) {
-        const st = getNpcScheduleTarget(id, this.state.timeMinutes, this.state.weather, nextIsFest);
+        const st = getNpcScheduleTarget(id, this.state.timeMinutes, this.state.weather, nextIsFest, this.state.day);
         const rig = this.getNpcRig(id);
         rig.root.position.set(st.x, 0, st.z);
         rig.root.rotation.y = st.faceY ?? 0;
@@ -2169,14 +2230,27 @@ export class GameEngine {
       if (pos.distanceTo(TOWN_POIS.southBeach) < 2.8) return { kind: 'enter_beach', label: 'Turun ke Tepi Pantai Karang ↓', shortLabel: 'Pantai' };
       if (pos.distanceTo(TOWN_POIS.mineEntrance) < 3.2) return { kind: 'mine_enter', label: 'Masuk Gua Tambang Karang', shortLabel: 'Tambang' };
       if (pos.distanceTo(TOWN_POIS.diveBuoy) < 3.2) return { kind: 'reef_enter', label: 'Menyelam ke Terumbu Karang', shortLabel: 'Selam' };
-      if (pos.distanceTo(new THREE.Vector3(-6.8, 0, -3.2)) < 2.4) return { kind: 'enter_sari', label: 'Masuk ke Toko Bibit Sari', shortLabel: 'Masuk' };
-      if (pos.distanceTo(new THREE.Vector3(7.2, 0, -3.3)) < 2.4) return { kind: 'enter_budi', label: 'Masuk ke Bengkel Budi', shortLabel: 'Masuk' };
-      if (pos.distanceTo(new THREE.Vector3(4.6, 0, 3.6)) < 2.2) return { kind: 'enter_cafe', label: 'Masuk ke Kafe Kelapa', shortLabel: 'Masuk' };
-      if (pos.distanceTo(new THREE.Vector3(-9.2, 0, 7.6)) < 2.7) return { kind: 'enter_maya', label: 'Masuk ke Balai Selam Maya', shortLabel: 'Masuk' };
-      const isFest = getFestivalForDay(this.state.day) !== null;
+      const festName = getFestivalForDay(this.state.day)?.name ?? null;
+      if (pos.distanceTo(new THREE.Vector3(-6.8, 0, -3.2)) < 2.4) {
+        const st = getShopOpenStatus('sari', this.state.day, this.state.timeMinutes, festName);
+        return { kind: 'enter_sari', label: `Toko Bibit Sari [${st.open ? 'BUKA' : 'TUTUP'}]`, shortLabel: st.open ? 'Masuk' : 'Tutup' };
+      }
+      if (pos.distanceTo(new THREE.Vector3(7.2, 0, -3.3)) < 2.4) {
+        const st = getShopOpenStatus('budi', this.state.day, this.state.timeMinutes, festName);
+        return { kind: 'enter_budi', label: `Bengkel Budi [${st.open ? 'BUKA' : 'TUTUP'}]`, shortLabel: st.open ? 'Masuk' : 'Tutup' };
+      }
+      if (pos.distanceTo(new THREE.Vector3(4.6, 0, 3.6)) < 2.2) {
+        const st = getShopOpenStatus('cafe', this.state.day, this.state.timeMinutes, festName);
+        return { kind: 'enter_cafe', label: `Kafe Kelapa [${st.open ? 'BUKA' : 'TUTUP'}]`, shortLabel: st.open ? 'Masuk' : 'Tutup' };
+      }
+      if (pos.distanceTo(new THREE.Vector3(-9.2, 0, 7.6)) < 2.7) {
+        const st = getShopOpenStatus('maya', this.state.day, this.state.timeMinutes, festName);
+        return { kind: 'enter_maya', label: `Balai Selam Maya [${st.open ? 'BUKA' : 'TUTUP'}]`, shortLabel: st.open ? 'Masuk' : 'Tutup' };
+      }
+      const isFest = festName !== null;
       for (const id of NPC_ORDER) {
         if (pos.distanceTo(this.getNpcRig(id).root.position) < 2.6) {
-          const stop = getNpcScheduleTarget(id, this.state.timeMinutes, this.state.weather, isFest);
+          const stop = getNpcScheduleTarget(id, this.state.timeMinutes, this.state.weather, isFest, this.state.day);
           return { kind: 'npc', label: `${NPCS[id].name} · ${stop.activityLabel}`, shortLabel: NPCS[id].name };
         }
       }
@@ -2801,7 +2875,7 @@ export class GameEngine {
       this.townZone.foamRing.scale.setScalar(1 + Math.sin(this.elapsed * 1.4) * 0.015);
       const isFest = getFestivalForDay(this.state.day) !== null;
       for (const id of NPC_ORDER) {
-        const stop = getNpcScheduleTarget(id, this.state.timeMinutes, this.state.weather, isFest);
+        const stop = getNpcScheduleTarget(id, this.state.timeMinutes, this.state.weather, isFest, this.state.day);
         const rig = this.getNpcRig(id);
         rig.update(dt, this.elapsed, stop.activity, stop.x, stop.z, stop.faceY ?? 0, this.player.root.position);
       }
@@ -2835,7 +2909,7 @@ export class GameEngine {
           if (this.bubbleCooldown <= 0) {
             const npcId = NPC_ORDER[this.bubbleCursor % NPC_ORDER.length];
             this.bubbleCursor++;
-            const stop = getNpcScheduleTarget(npcId, this.state.timeMinutes, this.state.weather, isFest);
+            const stop = getNpcScheduleTarget(npcId, this.state.timeMinutes, this.state.weather, isFest, this.state.day);
             const line = stop.bubbles[Math.floor(Math.random() * stop.bubbles.length)];
             this.activeBubble = { npcId, text: line, ttl: 3.4 };
           }
@@ -2862,9 +2936,9 @@ export class GameEngine {
         p.rotation.z = Math.sin(this.elapsed * 1.1 + i * 0.9) * 0.03;
       });
       const fest = getFestivalForDay(this.state.day);
-      const isPlazaFest = fest !== null && fest.kind !== 'swim' && fest.kind !== 'fishing';
+      const isPlazaFest = fest !== null && fest.kind !== 'swim' && fest.kind !== 'boat' && fest.kind !== 'fishing';
       this.plazaZone.festivalBanner.visible = true;
-      (['sari', 'budi', 'maya', 'raka'] as NpcId[]).forEach((id, i) => {
+      NPC_ORDER.forEach((id, i) => {
         const rig = this.plazaZone.npcs[id];
         rig.root.visible = true;
         rig.update(
@@ -2890,16 +2964,17 @@ export class GameEngine {
         p.rotation.z = Math.sin(this.elapsed * 1.2 + i * 0.8) * 0.038;
       });
       this.beachZone.fireGlow.intensity = 1.25 + Math.sin(this.elapsed * 8.5) * 0.25;
-      const isSwimFest = getFestivalForDay(this.state.day)?.kind === 'swim';
-      (['sari', 'budi', 'maya', 'raka'] as NpcId[]).forEach((id, i) => {
+      const festKind = getFestivalForDay(this.state.day)?.kind;
+      const isBeachFest = festKind === 'swim' || festKind === 'boat';
+      NPC_ORDER.forEach((id, i) => {
         const rig = this.beachZone.npcs[id];
-        // Maya & Raka always hang out at the beach; Sari & Budi join on Festival Renang (or weekends/fest days!)
-        rig.root.visible = isSwimFest || id === 'maya' || id === 'raka';
+        // Maya, Raka & Nando hang out at the beach; everyone joins on Festival Renang / Balap Perahu!
+        rig.root.visible = isBeachFest || id === 'maya' || id === 'raka' || id === 'nando';
         if (rig.root.visible) {
           rig.update(
             dt,
             this.elapsed + i * 0.5,
-            isSwimFest ? 'festival' : 'pier_watch',
+            isBeachFest ? 'festival' : 'pier_watch',
             rig.root.position.x,
             rig.root.position.z,
             0,

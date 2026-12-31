@@ -361,12 +361,16 @@ export function buildPlazaZone(textures: TextureBundle): PlazaZoneRefs {
   const budi = createNpcCharacter('budi', textures.shadowBlob);
   const maya = createNpcCharacter('maya', textures.shadowBlob);
   const raka = createNpcCharacter('raka', textures.shadowBlob);
+  const dewi = createNpcCharacter('dewi', textures.shadowBlob);
+  const nando = createNpcCharacter('nando', textures.shadowBlob);
   sari.root.position.set(-2.5, 0, -2.6);
   budi.root.position.set(2.5, 0, -2.6);
   maya.root.position.set(-3.1, 0, 1.6);
   raka.root.position.set(3.1, 0, 1.6);
-  const npcs: Record<NpcId, NpcRig> = { sari, budi, maya, raka };
-  (['sari', 'budi', 'maya', 'raka'] as NpcId[]).forEach((id) => {
+  dewi.root.position.set(-0.2, 0, -3.2);
+  nando.root.position.set(0.4, 0, 2.7);
+  const npcs: Record<NpcId, NpcRig> = { sari, budi, maya, raka, dewi, nando };
+  (['sari', 'budi', 'maya', 'raka', 'dewi', 'nando'] as NpcId[]).forEach((id) => {
     npcs[id].root.traverse((o) => {
       o.userData = { kind: 'npc', npcId: id };
     });

@@ -25,6 +25,13 @@ import {
   getMarketTrendForDay,
   type HeartEventDef,
 } from '../game/events';
+import {
+  SHOP_ORDER,
+  SHOP_SCHEDULES,
+  getShopOpenStatus,
+  getWeekdayName,
+  getWeekdayShort,
+} from '../game/schedules';
 import type { GameEngine } from '../game/engine';
 import type { DailySummary, FestivalKind, HudSnapshot, ItemId, MinigameResult, NpcId } from '../game/types';
 import { ITEM_ICONS, TOOL_ICONS, UI_ICONS } from './icons';
@@ -305,7 +312,7 @@ export class HudController {
     this.latest = snapshot;
     if (!snapshot.started) return;
 
-    this.hudDay.textContent = `${snapshot.seasonName} · Hari ${snapshot.seasonDay}`;
+    this.hudDay.textContent = `${getWeekdayShort(snapshot.day)} · ${snapshot.seasonName} ${snapshot.seasonDay}`;
     this.hudTime.textContent = snapshot.timeText;
     this.hudGold.textContent = `${snapshot.gold}g`;
     this.weatherIcon.innerHTML = snapshot.weather === 'rainy' ? UI_ICONS.rain : UI_ICONS.sun;
@@ -828,20 +835,33 @@ export class HudController {
 
     const actionBtns: string[] = [];
     const zone = this.latest.zone;
+    const [hhStr, mmStr] = this.latest.timeText.split(':');
+    const curMins = (Number(hhStr) || 0) * 60 + (Number(mmStr) || 0);
+    const festName = this.latest.currentFestival?.name ?? null;
     if (npcId === 'sari') {
       if (zone === 'sari_interior') {
         actionBtns.push(`<button type="button" class="btn-primary" id="dlg-buy">Bibit</button>`);
         actionBtns.push(`<button type="button" class="btn-leaf" id="dlg-sell">Jual</button>`);
         actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-upg">Alat &amp; Rumah</button>`);
       } else {
-        actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-sari">Masuk Toko Sari</button>`);
+        const st = getShopOpenStatus('sari', this.latest.day, curMins, festName);
+        if (st.open) {
+          actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-sari">Masuk Toko Sari</button>`);
+        } else {
+          this.dialogText.innerHTML += `<div style="font-size:0.75rem;color:#b24c3e;margin-top:6px;">${st.reason}</div>`;
+        }
       }
     } else if (npcId === 'budi') {
       if (zone === 'budi_interior') {
         actionBtns.push(`<button type="button" class="btn-primary" id="dlg-upg">Alat &amp; Rumah</button>`);
         actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-ani">Beli Ternak</button>`);
       } else {
-        actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-budi">Masuk Bengkel Budi</button>`);
+        const st = getShopOpenStatus('budi', this.latest.day, curMins, festName);
+        if (st.open) {
+          actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-budi">Masuk Bengkel Budi</button>`);
+        } else {
+          this.dialogText.innerHTML += `<div style="font-size:0.75rem;color:#b24c3e;margin-top:6px;">${st.reason}</div>`;
+        }
       }
       if (zone === 'town') {
         actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-mine">Masuk Tambang</button>`);
@@ -850,11 +870,31 @@ export class HudController {
       if (zone === 'cafe_interior') {
         actionBtns.push(`<button type="button" class="btn-primary" id="dlg-cafe">Menu Kafe Kelapa</button>`);
       } else {
-        actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-cafe">Masuk Kafe Kelapa</button>`);
+        const st = getShopOpenStatus('cafe', this.latest.day, curMins, festName);
+        if (st.open) {
+          actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-cafe">Masuk Kafe Kelapa</button>`);
+        } else {
+          this.dialogText.innerHTML += `<div style="font-size:0.75rem;color:#b24c3e;margin-top:6px;">${st.reason}</div>`;
+        }
+      }
+    } else if (npcId === 'dewi') {
+      actionBtns.push(`<button type="button" class="btn-primary" id="dlg-cook-practice">Latihan Lomba Masak</button>`);
+      if (zone !== 'plaza') {
+        actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-go-plaza">Ke Lapangan Kota</button>`);
+      }
+    } else if (npcId === 'nando') {
+      actionBtns.push(`<button type="button" class="btn-primary" id="dlg-boat-practice">Latihan Balap Perahu</button>`);
+      if (zone !== 'beach') {
+        actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-go-beach">Ke Tepi Pantai</button>`);
       }
     } else {
       if (zone === 'town') {
-        actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-maya">Masuk Balai Selam</button>`);
+        const st = getShopOpenStatus('maya', this.latest.day, curMins, festName);
+        if (st.open) {
+          actionBtns.push(`<button type="button" class="btn-primary" id="dlg-enter-maya">Masuk Balai Selam</button>`);
+        } else {
+          this.dialogText.innerHTML += `<div style="font-size:0.75rem;color:#b24c3e;margin-top:6px;">${st.reason}</div>`;
+        }
         actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-reef">Menyelam Karang</button>`);
       } else if (zone === 'maya_interior') {
         actionBtns.push(`<button type="button" class="btn-secondary" id="dlg-reef">Menyelam Karang</button>`);
@@ -874,6 +914,16 @@ export class HudController {
     document.getElementById('dlg-upg')?.addEventListener('click', () => this.openShop('upgrade'));
     document.getElementById('dlg-ani')?.addEventListener('click', () => this.openShop('animals'));
     document.getElementById('dlg-cafe')?.addEventListener('click', () => this.openCafe());
+    document.getElementById('dlg-cook-practice')?.addEventListener('click', () => this.openFestival('cooking', true));
+    document.getElementById('dlg-boat-practice')?.addEventListener('click', () => this.openFestival('boat', true));
+    document.getElementById('dlg-go-plaza')?.addEventListener('click', () => {
+      this.closeModals();
+      this.engine.enterZone('plaza');
+    });
+    document.getElementById('dlg-go-beach')?.addEventListener('click', () => {
+      this.closeModals();
+      this.engine.enterZone('beach');
+    });
     document.getElementById('dlg-enter-sari')?.addEventListener('click', () => {
       this.closeModals();
       this.engine.enterZone('sari_interior');
@@ -975,13 +1025,34 @@ export class HudController {
       </div>`);
     }
 
+    const [hhStr, mmStr] = s.timeText.split(':');
+    const curMins = (Number(hhStr) || 0) * 60 + (Number(mmStr) || 0);
+    const festName = s.currentFestival?.name ?? null;
+    this.calTitle.textContent = `${getWeekdayName(s.day)}, ${s.seasonName} Hari ${s.seasonDay}`;
+
+    const shopHoursHtml =
+      `<div class="section-label">Jam Buka Toko &amp; Libur Mingguan</div>` +
+      SHOP_ORDER.map((id) => {
+        const def = SHOP_SCHEDULES[id];
+        const st = getShopOpenStatus(id, s.day, curMins, festName);
+        const badgeStyle = st.open
+          ? 'background:#dcfce7;color:#166534;'
+          : 'background:#fee2e2;color:#991b1b;';
+        return `<div class="shop-row">
+          <div class="shop-row-info">
+            <strong>${def.name} <span style="display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;font-size:0.65rem;font-weight:800;${badgeStyle}">${st.open ? 'BUKA' : 'TUTUP'}</span></strong>
+            <span>Jam ${st.hoursLabel} · Libur ${st.closedDayLabel}${def.closedOnFestival ? ' &amp; Hari Festival' : ''}</span>
+          </div>
+        </div>`;
+      }).join('');
+
     const festListHtml =
       `<div class="section-label">Festival &amp; Minigame Musim ${s.seasonName}</div>` +
       CALENDAR_FESTIVALS.map((f) => {
         const isToday = f.seasonDay === s.seasonDay;
         const done = isToday && s.festivalClaimed;
         const best = s.minigameBest[f.kind];
-        const unit = f.kind === 'fishing' ? 'cm' : f.kind === 'swim' ? 'm' : 'pt';
+        const unit = f.kind === 'fishing' ? 'cm' : f.kind === 'swim' || f.kind === 'boat' ? 'm' : 'pt';
         const bestBadge = best ? ` <span class="activity-badge" style="margin:0 0 0 4px;">Rekor ${best}${unit}</span>` : '';
         return `<div class="shop-row${isToday ? ' fest-card' : ''}">
           <div class="shop-row-icon"><span class="icon-slot icon-md">${UI_ICONS.festival}</span></div>
@@ -1021,7 +1092,7 @@ export class HudController {
       }).join('');
 
     this.calendarContent.innerHTML =
-      trendBanner + `<div class="cal-grid">${cells.join('')}</div>` + festListHtml + eventsHtml;
+      trendBanner + `<div class="cal-grid">${cells.join('')}</div>` + shopHoursHtml + festListHtml + eventsHtml;
 
     document.getElementById('cal-claim-fest')?.addEventListener('click', () => {
       this.engine.claimFestival();
@@ -1056,7 +1127,7 @@ export class HudController {
     let selectedWishId: string = LANTERN_WISHES[0].id;
 
     const showResult = (res: MinigameResult, summaryLine: string) => {
-      const unit = res.kind === 'fishing' ? ' cm' : res.kind === 'swim' ? ' m' : ' pt';
+      const unit = res.kind === 'fishing' ? ' cm' : res.kind === 'swim' || res.kind === 'boat' ? ' m' : ' pt';
       const rowsHtml = res.rivals
         .map(
           (r, idx) => `<div class="mg-rival-row ${r.isPlayer ? 'is-player' : ''}">
@@ -1110,7 +1181,7 @@ export class HudController {
 
     const best = s.minigameBest[kind];
     const bestHtml = best
-      ? `<div class="activity-badge" style="margin-bottom:0">Rekor Terbaik: ${best}${kind === 'fishing' ? ' cm' : kind === 'swim' ? ' m' : ' pt'}</div>`
+      ? `<div class="activity-badge" style="margin-bottom:0">Rekor Terbaik: ${best}${kind === 'fishing' ? ' cm' : kind === 'swim' || kind === 'boat' ? ' m' : ' pt'}</div>`
       : '';
 
     let prepHtml = '';

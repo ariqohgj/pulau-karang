@@ -44,6 +44,14 @@ export function getMinigameIntro(kind: FestivalKind): {
       btnLabel: 'Buka Kios!',
     };
   }
+  if (kind === 'cooking') {
+    return {
+      title: 'Api Koki Tropis (24 detik)',
+      rule: 'Masukkan bahan resep sesuai urutan ke panci! Setelah bahan lengkap, tekan SAJIKAN! saat api di zona emas untuk combo skor tertinggi melawan Dewi, Raka, dan Sari.',
+      unit: 'poin',
+      btnLabel: 'Nyalakan Kompor!',
+    };
+  }
   if (kind === 'harvest') {
     return {
       title: 'Panen Kilat Kebun (18 detik)',
@@ -58,6 +66,14 @@ export function getMinigameIntro(kind: FestivalKind): {
       rule: 'Tekan KAYUH! / Spasi / ketuk area air saat jarum berada di zona biru atau emas untuk dorongan ombak & jarak renang terjauh melawan Maya, Raka, dan Budi!',
       unit: 'm',
       btnLabel: 'Lompat ke Air!',
+    };
+  }
+  if (kind === 'boat') {
+    return {
+      title: 'Regatta Layar Karang (22 detik)',
+      rule: 'Pindah jalur (↑/↓ atau W/S atau ketuk jalur) untuk menghindari karang & menangkap tiupan angin emas! Balap jarak terjauh melawan Kapten Nando, Maya, dan Budi.',
+      unit: 'm',
+      btnLabel: 'Naik Perahu!',
     };
   }
   if (kind === 'fishing') {
@@ -77,13 +93,15 @@ export function getMinigameIntro(kind: FestivalKind): {
 }
 
 /**
- * Mounts one of the 5 Harvest Moon-style festival minigames inside `container`.
+ * Mounts one of the 7 Harvest Moon-style festival minigames inside `container`.
  * Returns a cleanup callback that cancels all timers, animation frames, and key listeners.
  */
 export function mountFestivalMinigame(opts: MinigameMountOptions): () => void {
   if (opts.kind === 'market') return mountMarketRush(opts);
+  if (opts.kind === 'cooking') return mountCookingContest(opts);
   if (opts.kind === 'harvest') return mountHarvestRush(opts);
   if (opts.kind === 'swim') return mountSwimRace(opts);
+  if (opts.kind === 'boat') return mountBoatRegatta(opts);
   if (opts.kind === 'fishing') return mountFishingDerby(opts);
   return mountLanternRhythm(opts);
 }
@@ -1120,4 +1138,434 @@ function mountSwimRace(opts: MinigameMountOptions): () => void {
     window.removeEventListener('keydown', onKey);
   };
 }
+
+/* =========================================================================
+   6. FESTIVAL MEMASAK KARANG — Api Koki Tropis (24s)
+   ========================================================================= */
+function mountCookingContest(opts: MinigameMountOptions): () => void {
+  const { container, onSfx, onFinish } = opts;
+  const durationMs = 24000;
+  const pool: ItemId[] = ['egg', 'milk', 'turnip', 'lettuce', 'strawberry', 'pineapple', 'coconut', 'fish_reef'];
+  let ended = false;
+  let score = 0;
+  let dishes = 0;
+  let combo = 0;
+  let heatPos = 0.5;
+  let heatDir = 1;
+  let finishTimer: number | null = null;
+  let rafId = 0;
+  const startTime = performance.now();
+  let lastFrame = startTime;
+
+  let recipe: ItemId[] = [];
+  let stepIdx = 0;
+
+  const rollRecipe = () => {
+    const len = 3 + (dishes >= 2 ? 1 : 0);
+    recipe = [];
+    for (let i = 0; i < len; i++) {
+      recipe.push(pick(pool));
+    }
+    stepIdx = 0;
+    renderOrder();
+  };
+
+  container.innerHTML = `
+    <div class="mg-wrap">
+      <div class="mg-hud-row">
+        <span class="mg-pill" id="ck-time">⏱ 24.0d</span>
+        <span class="mg-pill" id="ck-score">0 pt</span>
+        <span class="mg-pill" id="ck-dishes">0 Hidangan</span>
+        <span class="mg-pill" id="ck-combo">Combo ×0</span>
+      </div>
+      <div class="mg-order-box" id="ck-order" style="text-align:center;padding:10px;border-radius:12px;background:#fff4df;border:1.5px solid #e6c697;"></div>
+      <div class="mg-stall-grid" id="ck-grid"></div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <div style="position:relative;height:18px;border-radius:999px;background:#3a2417;overflow:hidden;">
+          <div style="position:absolute;left:36%;width:28%;top:0;bottom:0;background:linear-gradient(90deg,#ffbe0b,#ffe159,#ffbe0b);"></div>
+          <div id="ck-needle" style="position:absolute;top:0;bottom:0;width:8px;margin-left:-4px;border-radius:4px;background:#fff;box-shadow:0 0 6px #fff;left:50%;"></div>
+        </div>
+        <button type="button" class="btn-leaf btn-lg" id="ck-serve" disabled>SAJIKAN! (Lengkapi Bahan)</button>
+      </div>
+    </div>
+  `;
+
+  const elTime = container.querySelector('#ck-time') as HTMLElement;
+  const elScore = container.querySelector('#ck-score') as HTMLElement;
+  const elDishes = container.querySelector('#ck-dishes') as HTMLElement;
+  const elCombo = container.querySelector('#ck-combo') as HTMLElement;
+  const elOrder = container.querySelector('#ck-order') as HTMLElement;
+  const elGrid = container.querySelector('#ck-grid') as HTMLElement;
+  const elNeedle = container.querySelector('#ck-needle') as HTMLDivElement;
+  const btnServe = container.querySelector('#ck-serve') as HTMLButtonElement;
+
+  const renderOrder = () => {
+    const ready = stepIdx >= recipe.length;
+    elOrder.innerHTML = ready
+      ? `<strong style="color:#216e3a;">Bahan lengkap! Tekan SAJIKAN! pas di api emas!</strong>`
+      : `<div style="font-size:0.75rem;color:#826243;margin-bottom:4px;">Masukkan berurutan (${stepIdx}/${recipe.length}):</div>
+         <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
+           ${recipe
+             .map((id, i) => {
+               const done = i < stepIdx;
+               const cur = i === stepIdx;
+               return `<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:0.78rem;font-weight:700;${
+                 done
+                   ? 'background:#dcfce7;color:#166534;opacity:0.65;text-decoration:line-through;'
+                   : cur
+                     ? 'background:#ffefc2;color:#7a4408;border:2px solid #f59e0b;'
+                     : 'background:#f5ede0;color:#6e5239;'
+               }"><span class="icon-slot icon-xs">${ITEM_ICONS[id]}</span>${ITEMS[id].name.split(' ')[0]}</span>`;
+             })
+             .join('')}
+         </div>`;
+    btnServe.disabled = !ready;
+    btnServe.textContent = ready ? 'SAJIKAN! (Spasi)' : 'SAJIKAN! (Lengkapi Bahan)';
+  };
+
+  elGrid.innerHTML = pool
+    .map(
+      (id) => `<button type="button" class="mg-stall-btn" data-ck-item="${id}">
+        <span class="icon-slot icon-sm">${ITEM_ICONS[id]}</span>
+        <span>${ITEMS[id].name.split(' ')[0]}</span>
+      </button>`
+    )
+    .join('');
+
+  elGrid.querySelectorAll('[data-ck-item]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (ended || stepIdx >= recipe.length) return;
+      const picked = (btn as HTMLButtonElement).dataset.ckItem as ItemId;
+      if (picked === recipe[stepIdx]) {
+        stepIdx += 1;
+        score += 14 + Math.min(12, combo * 2);
+        onSfx('click');
+      } else {
+        combo = 0;
+        score = Math.max(0, score - 5);
+        onSfx('error');
+      }
+      renderOrder();
+    });
+  });
+
+  const doServe = () => {
+    if (ended || stepIdx < recipe.length) return;
+    const dist = Math.abs(heatPos - 0.5);
+    dishes += 1;
+    if (dist <= 0.15) {
+      combo += 1;
+      score += 55 + combo * 10;
+      onSfx('coin');
+    } else if (dist <= 0.28) {
+      combo += 1;
+      score += 32 + combo * 5;
+      onSfx('harvest');
+    } else {
+      combo = 0;
+      score += 18;
+      onSfx('error');
+    }
+    rollRecipe();
+  };
+
+  btnServe.addEventListener('click', doServe);
+  const onKey = (e: KeyboardEvent) => {
+    if (e.code === 'Space' && stepIdx >= recipe.length) {
+      e.preventDefault();
+      doServe();
+    }
+  };
+  window.addEventListener('keydown', onKey);
+
+  rollRecipe();
+
+  const finishCooking = () => {
+    if (ended) return;
+    ended = true;
+    window.cancelAnimationFrame(rafId);
+    window.removeEventListener('keydown', onKey);
+    onSfx('fanfare');
+    finishTimer = window.setTimeout(() => {
+      onFinish(score, `${dishes} hidangan selesai dengan skor ${score} pt!`);
+    }, 180);
+  };
+
+  const tick = (now: number) => {
+    if (ended) return;
+    const dt = Math.min(0.14, (now - lastFrame) / 1000);
+    lastFrame = now;
+    const leftMs = Math.max(0, durationMs - (now - startTime));
+
+    heatPos += heatDir * (1.05 + Math.min(0.45, dishes * 0.08)) * dt;
+    if (heatPos >= 1) {
+      heatPos = 1;
+      heatDir = -1;
+    } else if (heatPos <= 0) {
+      heatPos = 0;
+      heatDir = 1;
+    }
+
+    elNeedle.style.left = `${(heatPos * 100).toFixed(1)}%`;
+    elTime.textContent = `⏱ ${(leftMs / 1000).toFixed(1)}d`;
+    elScore.textContent = `${score} pt`;
+    elDishes.textContent = `${dishes} Hidangan`;
+    elCombo.textContent = `Combo ×${combo}`;
+
+    if (leftMs <= 0) {
+      finishCooking();
+      return;
+    }
+    rafId = window.requestAnimationFrame(tick);
+  };
+
+  rafId = window.requestAnimationFrame(tick);
+
+  return () => {
+    ended = true;
+    if (finishTimer !== null) window.clearTimeout(finishTimer);
+    window.cancelAnimationFrame(rafId);
+    window.removeEventListener('keydown', onKey);
+  };
+}
+
+/* =========================================================================
+   7. BALAP PERAHU LAYAR — Regatta Layar Karang (22s, Canvas)
+   ========================================================================= */
+function mountBoatRegatta(opts: MinigameMountOptions): () => void {
+  const { container, onSfx, onFinish } = opts;
+  const durationMs = 22000;
+  let ended = false;
+  let rafId = 0;
+  let finishTimer: number | null = null;
+  const startTime = performance.now();
+  let lastFrame = startTime;
+
+  let lane = 1; // 0, 1, 2
+  let boatY = 1;
+  let speed = 5.4;
+  let distance = 0;
+  let boostTtl = 0;
+  let hitTtl = 0;
+  let spawnTimer = 0.65;
+  let windCaught = 0;
+  let rocksHit = 0;
+
+  interface Hazard {
+    x: number;
+    lane: number;
+    kind: 'rock' | 'wind';
+    done: boolean;
+  }
+  const hazards: Hazard[] = [];
+
+  container.innerHTML = `
+    <div class="mg-wrap">
+      <div class="mg-hud-row">
+        <span class="mg-pill" id="bt-time">⏱ 22.0d</span>
+        <span class="mg-pill" id="bt-dist">0 m</span>
+        <span class="mg-pill" id="bt-wind">🌬 0</span>
+        <span class="mg-pill" id="bt-spd">Kecepatan 100%</span>
+      </div>
+      <canvas class="mg-canvas" id="bt-canvas" width="560" height="230"></canvas>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn-secondary" id="bt-up" style="flex:1;">↑ Atas</button>
+        <button type="button" class="btn-secondary" id="bt-down" style="flex:1;">↓ Bawah</button>
+      </div>
+    </div>
+  `;
+
+  const canvas = container.querySelector('#bt-canvas') as HTMLCanvasElement;
+  const ctx = canvas.getContext('2d')!;
+  const elTime = container.querySelector('#bt-time') as HTMLElement;
+  const elDist = container.querySelector('#bt-dist') as HTMLElement;
+  const elWind = container.querySelector('#bt-wind') as HTMLElement;
+  const elSpd = container.querySelector('#bt-spd') as HTMLElement;
+
+  const setLane = (next: number) => {
+    lane = Math.max(0, Math.min(2, next));
+  };
+  container.querySelector('#bt-up')!.addEventListener('click', () => setLane(lane - 1));
+  container.querySelector('#bt-down')!.addEventListener('click', () => setLane(lane + 1));
+  canvas.addEventListener('pointerdown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const relY = (e.clientY - rect.top) / rect.height;
+    setLane(Math.min(2, Math.max(0, Math.floor(relY * 3))));
+  });
+
+  const onKey = (e: KeyboardEvent) => {
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+      e.preventDefault();
+      setLane(lane - 1);
+    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+      e.preventDefault();
+      setLane(lane + 1);
+    }
+  };
+  window.addEventListener('keydown', onKey);
+
+  const finishBoat = () => {
+    if (ended) return;
+    ended = true;
+    window.cancelAnimationFrame(rafId);
+    window.removeEventListener('keydown', onKey);
+    const meters = Math.round(distance);
+    onSfx('fanfare');
+    finishTimer = window.setTimeout(() => {
+      onFinish(meters, `Berlayar ${meters} m (${windCaught} angin emas, ${rocksHit} karang)!`);
+    }, 180);
+  };
+
+  const laneToY = (l: number) => 42 + l * 72;
+
+  const draw = (now: number) => {
+    if (ended) return;
+    const dt = Math.min(0.14, (now - lastFrame) / 1000);
+    lastFrame = now;
+    const elapsedMs = now - startTime;
+    const leftMs = Math.max(0, durationMs - elapsedMs);
+
+    if (boostTtl > 0) boostTtl = Math.max(0, boostTtl - dt);
+    if (hitTtl > 0) hitTtl = Math.max(0, hitTtl - dt);
+
+    const targetSpd = boostTtl > 0 ? 9.2 : hitTtl > 0 ? 2.4 : 5.6;
+    speed += (targetSpd - speed) * Math.min(1, dt * 6);
+    distance += speed * dt;
+    boatY += (lane - boatY) * Math.min(1, dt * 13);
+
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnTimer = 0.72 + Math.random() * 0.35;
+      const isWind = Math.random() < 0.42;
+      const hLane = randInt(0, 2);
+      hazards.push({ x: canvas.width + 40, lane: hLane, kind: isWind ? 'wind' : 'rock', done: false });
+      if (!isWind && Math.random() < 0.45) {
+        const other = (hLane + randInt(1, 2)) % 3;
+        hazards.push({ x: canvas.width + 130, lane: other, kind: 'wind', done: false });
+      }
+    }
+
+    const boatX = 112;
+    const scrollPx = speed * 48 * dt;
+    for (let i = hazards.length - 1; i >= 0; i--) {
+      const hz = hazards[i];
+      hz.x -= scrollPx;
+      if (!hz.done && Math.abs(hz.x - boatX) < 30 && Math.abs(hz.lane - boatY) < 0.48) {
+        hz.done = true;
+        if (hz.kind === 'wind') {
+          windCaught += 1;
+          boostTtl = 1.65;
+          distance += 3.5;
+          onSfx('coin');
+        } else {
+          rocksHit += 1;
+          hitTtl = 1.1;
+          boostTtl = 0;
+          onSfx('error');
+        }
+      }
+      if (hz.x < -50 || hz.done) hazards.splice(i, 1);
+    }
+
+    elTime.textContent = `⏱ ${(leftMs / 1000).toFixed(1)}d`;
+    elDist.textContent = `${Math.round(distance)} m`;
+    elWind.textContent = `🌬 ${windCaught}`;
+    elSpd.textContent = `Kecepatan ${Math.round((speed / 5.6) * 100)}%`;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#22b3d1');
+    bg.addColorStop(1, '#0e6f91');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // 3 ocean race lanes
+    ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+    ctx.setLineDash([12, 10]);
+    ctx.lineWidth = 2;
+    [78, 150].forEach((ly) => {
+      ctx.beginPath();
+      ctx.moveTo(0, ly);
+      ctx.lineTo(w, ly);
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+
+    // Moving sparkle streaks
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    for (let i = 0; i < 6; i++) {
+      const sx = w - ((elapsedMs * 0.28 + i * 110) % (w + 80));
+      const sy = 20 + i * 36;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx - 44, sy);
+      ctx.stroke();
+    }
+
+    // Draw rocks & golden wind rings
+    hazards.forEach((hz) => {
+      const py = laneToY(hz.lane);
+      if (hz.kind === 'rock') {
+        ctx.fillStyle = '#5c6670';
+        ctx.beginPath();
+        ctx.ellipse(hz.x, py, 20, 16, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#8b959e';
+        ctx.beginPath();
+        ctx.ellipse(hz.x - 4, py - 4, 11, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = '#ffe159';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(hz.x, py, 16 + Math.sin(elapsedMs * 0.012) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,235,120,0.4)';
+        ctx.fill();
+      }
+    });
+
+    // Player outrigger sailboat
+    const by = laneToY(boatY) + Math.sin(elapsedMs * 0.012) * 2.5;
+    if (boostTtl > 0) {
+      ctx.fillStyle = 'rgba(255,230,120,0.45)';
+      ctx.beginPath();
+      ctx.ellipse(boatX - 24, by, 26, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = hitTtl > 0 ? '#ff6b6b' : '#b86b35';
+    ctx.beginPath();
+    ctx.moveTo(boatX + 26, by);
+    ctx.lineTo(boatX - 18, by - 13);
+    ctx.lineTo(boatX - 22, by);
+    ctx.lineTo(boatX - 18, by + 13);
+    ctx.closePath();
+    ctx.fill();
+    // White triangular sail
+    ctx.fillStyle = '#fffaf0';
+    ctx.beginPath();
+    ctx.moveTo(boatX - 2, by - 18);
+    ctx.lineTo(boatX + 18, by - 2);
+    ctx.lineTo(boatX - 4, by + 4);
+    ctx.closePath();
+    ctx.fill();
+
+    if (leftMs <= 0) {
+      finishBoat();
+      return;
+    }
+    rafId = window.requestAnimationFrame(draw);
+  };
+
+  rafId = window.requestAnimationFrame(draw);
+
+  return () => {
+    ended = true;
+    if (finishTimer !== null) window.clearTimeout(finishTimer);
+    window.cancelAnimationFrame(rafId);
+    window.removeEventListener('keydown', onKey);
+  };
+}
+
 

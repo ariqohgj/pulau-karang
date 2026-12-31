@@ -36,6 +36,8 @@ export interface TownZoneRefs {
   budi: NpcRig;
   maya: NpcRig;
   raka: NpcRig;
+  dewi: NpcRig;
+  nando: NpcRig;
   fountainDrops: THREE.Mesh[];
   diveBuoy: THREE.Group;
   lampLights: THREE.PointLight[];
@@ -597,12 +599,22 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
   }
   group.add(festivalGroup);
 
+  const dewi = createNpcCharacter('dewi', textures.shadowBlob);
+  dewi.root.position.set(-4.4, 0, -2.1);
+  group.add(dewi.root);
+
+  const nando = createNpcCharacter('nando', textures.shadowBlob);
+  nando.root.position.set(0.9, 0, 6.2);
+  group.add(nando.root);
+
   return {
     group,
     sari,
     budi,
     maya,
     raka,
+    dewi,
+    nando,
     fountainDrops: fountainBuilt.drops,
     diveBuoy,
     lampLights,
