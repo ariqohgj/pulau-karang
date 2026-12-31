@@ -1071,3 +1071,51 @@ button:active {
   }
 }
 
+/* Ambient NPC speech bubbles & persona activity badge */
+#npc-bubble-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 16;
+  overflow: hidden;
+}
+
+.npc-bubble {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  background: rgba(255, 252, 244, 0.94);
+  color: #3c2a1e;
+  border: 1.5px solid rgba(145, 98, 52, 0.25);
+  border-radius: 14px;
+  padding: 5px 10px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(24, 34, 44, 0.16);
+  transition: opacity 0.25s ease;
+}
+.npc-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%) rotate(45deg);
+  width: 9px;
+  height: 9px;
+  background: rgba(255, 252, 244, 0.94);
+  border-right: 1.5px solid rgba(145, 98, 52, 0.25);
+  border-bottom: 1.5px solid rgba(145, 98, 52, 0.25);
+}
+
+.activity-badge {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #f3e3c3;
+  color: #6b4b2f;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+

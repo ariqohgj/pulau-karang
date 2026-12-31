@@ -31,6 +31,7 @@ import { CozyAudio } from './audio';
 import { createFarmerCharacter, type CharacterRig } from './character';
 import { createTextures, type TextureBundle } from './textures';
 import { TOWN_POIS, buildTownZone, type TownZoneRefs } from './town';
+import { FRIEND_LINES, getNpcScheduleTarget } from './npcBehavior';
 import type {
   AnimalKind,
   ContextPrompt,
@@ -86,7 +87,8 @@ export interface EngineCallbacks {
   onPopup: (text: string, screenX: number, screenY: number, color?: string) => void;
   onToast: (message: string, kind?: 'info' | 'success' | 'warn') => void;
   onOpenShop: (initialTab?: 'buy' | 'sell' | 'upgrade' | 'animals' | 'decor') => void;
-  onOpenNpcDialog: (npcId: NpcId, text: string) => void;
+  onOpenNpcDialog: (npcId: NpcId, text: string, activityLabel?: string) => void;
+  onNpcBubbles: (bubbles: { npcId: string; text: string; sx: number; sy: number }[]) => void;
   onOpenCafe: () => void;
   onDaySummary: (summary: DailySummary) => void;
 }
@@ -121,6 +123,9 @@ export class GameEngine {
   private zone: ZoneId = 'island';
   private mineNodes: MineNodeState[] = [];
   private reefNodes: ReefNodeState[] = [];
+  private activeBubble: { npcId: NpcId; text: string; ttl: number } | null = null;
+  private bubbleCooldown = 1.6;
+  private bubbleCursor = 0;
 
   private started = false;
   private paused = false;
@@ -781,6 +786,16 @@ export class GameEngine {
     }
   }
 
+  private getNpcRig(npcId: NpcId) {
+    return npcId === 'sari'
+      ? this.townZone.sari
+      : npcId === 'budi'
+        ? this.townZone.budi
+        : npcId === 'maya'
+          ? this.townZone.maya
+          : this.townZone.raka;
+  }
+
   private triggerTownAction(): void {
     const pos = this.player.root.position;
     if (pos.distanceTo(TOWN_POIS.westBridge) < 3.0) {
@@ -795,20 +810,22 @@ export class GameEngine {
       this.enterZone('reef');
       return;
     }
-    if (pos.distanceTo(TOWN_POIS.sariNpc) < 2.6 || pos.distanceTo(TOWN_POIS.sariShop) < 3.0) {
+    for (const id of NPC_ORDER) {
+      if (pos.distanceTo(this.getNpcRig(id).root.position) < 2.6) {
+        this.interactWithNpc(id);
+        return;
+      }
+    }
+    if (pos.distanceTo(TOWN_POIS.sariShop) < 3.2) {
       this.interactWithNpc('sari');
       return;
     }
-    if (pos.distanceTo(TOWN_POIS.budiNpc) < 2.6 || pos.distanceTo(TOWN_POIS.budiShop) < 3.0) {
+    if (pos.distanceTo(TOWN_POIS.budiShop) < 3.2) {
       this.interactWithNpc('budi');
       return;
     }
-    if (pos.distanceTo(TOWN_POIS.rakaNpc) < 2.5 || pos.distanceTo(TOWN_POIS.cafe) < 2.9) {
+    if (pos.distanceTo(TOWN_POIS.cafe) < 3.0) {
       this.interactWithNpc('raka');
-      return;
-    }
-    if (pos.distanceTo(TOWN_POIS.mayaNpc) < 2.6) {
-      this.interactWithNpc('maya');
       return;
     }
     this.player.triggerSwing();
@@ -944,9 +961,12 @@ export class GameEngine {
       this.state.npcTalkedDay[npcId] = this.state.day;
       this.state.npcHearts[npcId] = Math.min(5, Math.round((this.state.npcHearts[npcId] + 0.2) * 10) / 10);
     }
-    const line = npc.greetings[(this.state.day + Math.floor(Math.random() * 2)) % npc.greetings.length];
+    const isFest = getFestivalForDay(this.state.day) !== null;
+    const stop = getNpcScheduleTarget(npcId, this.state.timeMinutes, this.state.weather, isFest);
+    const useFriendLine = !isFest && this.state.npcHearts[npcId] >= 3 && Math.random() < 0.45;
+    const line = useFriendLine ? FRIEND_LINES[npcId] : stop.dialogLine || npc.greetings[this.state.day % npc.greetings.length];
     this.audio.playClick();
-    this.cb.onOpenNpcDialog(npcId, line);
+    this.cb.onOpenNpcDialog(npcId, line, stop.activityLabel);
     this.persistSave();
     this.emitHud();
   }
@@ -1024,6 +1044,13 @@ export class GameEngine {
       this.syncMineNodes();
       this.syncReefNodes();
       this.syncFestivalVisuals();
+      const nextIsFest = getFestivalForDay(this.state.day) !== null;
+      for (const id of NPC_ORDER) {
+        const st = getNpcScheduleTarget(id, this.state.timeMinutes, this.state.weather, nextIsFest);
+        const rig = this.getNpcRig(id);
+        rig.root.position.set(st.x, 0, st.z);
+        rig.root.rotation.y = st.faceY ?? 0;
+      }
 
       this.player.root.position.set(0, 0, -4.2);
       this.player.root.rotation.y = 0;
@@ -1361,14 +1388,16 @@ export class GameEngine {
       if (pos.distanceTo(TOWN_POIS.westBridge) < 3.0) return { kind: 'town_exit', label: '← Kembali ke Kebun', shortLabel: 'Kebun' };
       if (pos.distanceTo(TOWN_POIS.mineEntrance) < 3.2) return { kind: 'mine_enter', label: 'Masuk Gua Tambang Karang', shortLabel: 'Tambang' };
       if (pos.distanceTo(TOWN_POIS.diveBuoy) < 3.2) return { kind: 'reef_enter', label: 'Menyelam ke Terumbu Karang', shortLabel: 'Selam' };
-      if (pos.distanceTo(TOWN_POIS.sariNpc) < 2.6 || pos.distanceTo(TOWN_POIS.sariShop) < 3.0)
-        return { kind: 'shop', label: 'Toko Bibit Sari', shortLabel: 'Toko' };
-      if (pos.distanceTo(TOWN_POIS.budiNpc) < 2.6 || pos.distanceTo(TOWN_POIS.budiShop) < 3.0)
-        return { kind: 'npc', label: 'Bengkel & Ternak Budi', shortLabel: 'Budi' };
-      if (pos.distanceTo(TOWN_POIS.rakaNpc) < 2.5 || pos.distanceTo(TOWN_POIS.cafe) < 2.9)
-        return { kind: 'cafe', label: 'Kafe Kelapa · Isi Stamina', shortLabel: 'Kafe' };
-      if (pos.distanceTo(TOWN_POIS.mayaNpc) < 2.6)
-        return { kind: 'npc', label: 'Balai Selam Maya', shortLabel: 'Maya' };
+      const isFest = getFestivalForDay(this.state.day) !== null;
+      for (const id of NPC_ORDER) {
+        if (pos.distanceTo(this.getNpcRig(id).root.position) < 2.6) {
+          const stop = getNpcScheduleTarget(id, this.state.timeMinutes, this.state.weather, isFest);
+          return { kind: 'npc', label: `${NPCS[id].name} · ${stop.activityLabel}`, shortLabel: NPCS[id].name };
+        }
+      }
+      if (pos.distanceTo(TOWN_POIS.sariShop) < 3.2) return { kind: 'shop', label: 'Toko Bibit Sari', shortLabel: 'Toko' };
+      if (pos.distanceTo(TOWN_POIS.budiShop) < 3.2) return { kind: 'npc', label: 'Bengkel & Ternak Budi', shortLabel: 'Budi' };
+      if (pos.distanceTo(TOWN_POIS.cafe) < 3.0) return { kind: 'cafe', label: 'Kafe Kelapa · Isi Stamina', shortLabel: 'Kafe' };
       return { kind: 'tool', label: '', shortLabel: 'Aksi' };
     }
 
@@ -1767,10 +1796,51 @@ export class GameEngine {
       }
     } else if (this.zone === 'town') {
       this.textures.water.offset.x += dt * 0.032;
-      this.townZone.sari.update(this.elapsed);
-      this.townZone.budi.update(this.elapsed);
-      this.townZone.maya.update(this.elapsed);
-      this.townZone.raka.update(this.elapsed);
+      const isFest = getFestivalForDay(this.state.day) !== null;
+      for (const id of NPC_ORDER) {
+        const stop = getNpcScheduleTarget(id, this.state.timeMinutes, this.state.weather, isFest);
+        const rig = this.getNpcRig(id);
+        rig.update(dt, this.elapsed, stop.activity, stop.x, stop.z, stop.faceY ?? 0, this.player.root.position);
+      }
+
+      // Ambient persona speech bubbles projected cleanly above NPC heads
+      if (!this.paused && this.started) {
+        if (this.activeBubble) {
+          this.activeBubble.ttl -= dt;
+          if (this.activeBubble.ttl <= 0) {
+            this.activeBubble = null;
+            this.bubbleCooldown = 2.4;
+            this.cb.onNpcBubbles([]);
+          } else {
+            const rig = this.getNpcRig(this.activeBubble.npcId);
+            const proj = new THREE.Vector3(rig.root.position.x, 1.98, rig.root.position.z).project(this.camera);
+            if (proj.z < 1 && Math.abs(proj.x) < 0.96 && Math.abs(proj.y) < 0.92) {
+              this.cb.onNpcBubbles([
+                {
+                  npcId: this.activeBubble.npcId,
+                  text: this.activeBubble.text,
+                  sx: (proj.x * 0.5 + 0.5) * window.innerWidth,
+                  sy: (-proj.y * 0.5 + 0.5) * window.innerHeight,
+                },
+              ]);
+            } else {
+              this.cb.onNpcBubbles([]);
+            }
+          }
+        } else {
+          this.bubbleCooldown -= dt;
+          if (this.bubbleCooldown <= 0) {
+            const npcId = NPC_ORDER[this.bubbleCursor % NPC_ORDER.length];
+            this.bubbleCursor++;
+            const stop = getNpcScheduleTarget(npcId, this.state.timeMinutes, this.state.weather, isFest);
+            const line = stop.bubbles[Math.floor(Math.random() * stop.bubbles.length)];
+            this.activeBubble = { npcId, text: line, ttl: 3.4 };
+          }
+        }
+      } else {
+        this.cb.onNpcBubbles([]);
+      }
+
       this.townZone.diveBuoy.position.y = -0.58 + Math.sin(this.elapsed * 2.1) * 0.08;
       this.townZone.palms.forEach((p, i) => {
         p.rotation.z = Math.sin(this.elapsed * 1.1 + i * 0.9) * 0.03;
@@ -1782,6 +1852,10 @@ export class GameEngine {
         d.position.set(Math.cos(a) * rad, 1.38 + Math.sin(t * Math.PI) * 0.72 - t * 0.95, Math.sin(a) * rad);
       });
     } else if (this.zone === 'mine') {
+      if (this.activeBubble) {
+        this.activeBubble = null;
+        this.cb.onNpcBubbles([]);
+      }
       this.mineZone.torches.forEach((t, i) => {
         t.intensity = 1.9 + Math.sin(this.elapsed * 8 + i * 2) * 0.35;
       });
@@ -2116,17 +2190,19 @@ export class GameEngine {
             return;
           }
           if (data.kind === 'shop') {
-            this.moveTarget = new THREE.Vector3(TOWN_POIS.sariNpc.x, 0, TOWN_POIS.sariNpc.z + 1.2);
+            const sp = this.getNpcRig('sari').root.position;
+            this.moveTarget = new THREE.Vector3(sp.x, 0, sp.z + 1.2);
             this.pendingInteract = () => this.interactWithNpc('sari');
             return;
           }
           if (data.kind === 'cafe') {
-            this.moveTarget = new THREE.Vector3(TOWN_POIS.rakaNpc.x - 1.0, 0, TOWN_POIS.rakaNpc.z + 0.8);
+            const rp = this.getNpcRig('raka').root.position;
+            this.moveTarget = new THREE.Vector3(rp.x - 0.8, 0, rp.z + 0.9);
             this.pendingInteract = () => this.interactWithNpc('raka');
             return;
           }
           if (data.kind === 'npc' && data.npcId) {
-            const p = data.npcId === 'budi' ? TOWN_POIS.budiNpc : data.npcId === 'raka' ? TOWN_POIS.rakaNpc : TOWN_POIS.mayaNpc;
+            const p = this.getNpcRig(data.npcId).root.position;
             this.moveTarget = new THREE.Vector3(p.x, 0, p.z + 1.1);
             this.pendingInteract = () => this.interactWithNpc(data.npcId!);
             return;

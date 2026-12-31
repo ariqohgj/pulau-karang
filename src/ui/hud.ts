@@ -80,6 +80,7 @@ export class HudController {
   private summaryBody = document.getElementById('summary-body')!;
 
   private popupLayer = document.getElementById('popup-layer')!;
+  private npcBubbleLayer = document.getElementById('npc-bubble-layer')!;
   private toastLayer = document.getElementById('toast-layer')!;
   private audioBtnIcon = document.getElementById('audio-btn-icon')!;
 
@@ -654,7 +655,7 @@ export class HudController {
     });
   }
 
-  openNpcDialog(npcId: NpcId, greeting: string): void {
+  openNpcDialog(npcId: NpcId, greeting: string, activityLabel?: string): void {
     if (!this.latest) return;
     const npc = NPCS[npcId];
     const hearts = this.latest.npcHearts[npcId];
@@ -684,7 +685,8 @@ export class HudController {
           ? `<div style="font-size:0.76rem;color:#765c47;margin-bottom:8px;">Sudah diberi hadiah hari ini.</div>`
           : `<div style="font-size:0.76rem;color:#765c47;margin-bottom:8px;">Bawa item di tas untuk memberi hadiah!</div>`;
 
-    this.dialogText.innerHTML = `${greeting}<div style="font-size:0.76rem;color:#8a6d52;margin-top:6px;">Favorit: <strong>${npc.favorites.map((f) => ITEMS[f].name).join(', ')}</strong></div>${giftBlock}`;
+    const badge = activityLabel ? `<div class="activity-badge">${activityLabel}</div><br/>` : '';
+    this.dialogText.innerHTML = `${badge}${greeting}<div style="font-size:0.76rem;color:#8a6d52;margin-top:6px;">Favorit: <strong>${npc.favorites.map((f) => ITEMS[f].name).join(', ')}</strong></div>${giftBlock}`;
 
     const actionBtns: string[] = [];
     if (npcId === 'sari') {
@@ -806,6 +808,19 @@ export class HudController {
     el.style.color = color;
     this.popupLayer.appendChild(el);
     window.setTimeout(() => el.remove(), 1100);
+  }
+
+  renderNpcBubbles(bubbles: { npcId: string; text: string; sx: number; sy: number }[]): void {
+    if (bubbles.length === 0) {
+      if (this.npcBubbleLayer.childElementCount > 0) this.npcBubbleLayer.innerHTML = '';
+      return;
+    }
+    this.npcBubbleLayer.innerHTML = bubbles
+      .map(
+        (b) =>
+          `<div class="npc-bubble" style="left:${Math.round(b.sx)}px;top:${Math.round(b.sy)}px">${b.text}</div>`
+      )
+      .join('');
   }
 
   showToast(message: string, kind: 'info' | 'success' | 'warn' = 'info'): void {

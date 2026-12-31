@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createNpcCharacter, createShopkeeperSari } from './character';
+import { createNpcCharacter, createShopkeeperSari, type NpcRig } from './character';
 import type { TextureBundle } from './textures';
 
 export const TOWN_POIS = {
@@ -19,10 +19,10 @@ export const TOWN_POIS = {
 
 export interface TownZoneRefs {
   group: THREE.Group;
-  sari: { root: THREE.Group; update: (elapsed: number) => void };
-  budi: { root: THREE.Group; update: (elapsed: number) => void };
-  maya: { root: THREE.Group; update: (elapsed: number) => void };
-  raka: { root: THREE.Group; update: (elapsed: number) => void };
+  sari: NpcRig;
+  budi: NpcRig;
+  maya: NpcRig;
+  raka: NpcRig;
   fountainDrops: THREE.Mesh[];
   diveBuoy: THREE.Group;
   lampLights: THREE.PointLight[];

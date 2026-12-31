@@ -277,7 +277,117 @@ export function createFarmerCharacter(shadowTex: THREE.Texture): CharacterRig {
   };
 }
 
-export function createShopkeeperSari(shadowTex: THREE.Texture): { root: THREE.Group; update: (elapsed: number) => void } {
+import type { NpcActivity } from './npcBehavior';
+
+export interface NpcRig {
+  root: THREE.Group;
+  update: (
+    dt: number,
+    elapsed: number,
+    activity: NpcActivity,
+    targetX: number,
+    targetZ: number,
+    faceY: number,
+    playerPos: THREE.Vector3
+  ) => void;
+}
+
+function lerpAngleNpc(a: number, b: number, t: number): number {
+  let diff = b - a;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * Math.min(1, t);
+}
+
+function attachNpcBehavior(
+  root: THREE.Group,
+  body: THREE.Group,
+  head: THREE.Group,
+  mainArm: THREE.Group,
+  offArm: THREE.Group,
+  speed: number,
+  seed: number,
+  variant: 'sari' | 'budi' | 'maya' | 'raka'
+): NpcRig {
+  const update: NpcRig['update'] = (dt, elapsed, activity, targetX, targetZ, faceY, playerPos) => {
+    const dx = targetX - root.position.x;
+    const dz = targetZ - root.position.z;
+    const dist = Math.hypot(dx, dz);
+
+    const distPlayer = Math.hypot(playerPos.x - root.position.x, playerPos.z - root.position.z);
+    const noticePlayer = distPlayer < 3.4;
+
+    let moving = false;
+    if (!noticePlayer && dist > 0.22) {
+      const step = Math.min(dist, speed * dt);
+      root.position.x += (dx / dist) * step;
+      root.position.z += (dz / dist) * step;
+      const moveAngle = Math.atan2(dx, dz);
+      root.rotation.y = lerpAngleNpc(root.rotation.y, moveAngle, dt * 6);
+      moving = true;
+    } else if (noticePlayer) {
+      const lookPlayer = Math.atan2(playerPos.x - root.position.x, playerPos.z - root.position.z);
+      root.rotation.y = lerpAngleNpc(root.rotation.y, lookPlayer, dt * 7);
+    } else {
+      root.rotation.y = lerpAngleNpc(root.rotation.y, faceY, dt * 4);
+    }
+
+    if (moving) {
+      const stride = Math.sin(elapsed * 9.5 + seed);
+      body.position.y = Math.abs(stride) * 0.065;
+      body.rotation.x = 0.04;
+      mainArm.rotation.x = stride * 0.45;
+      mainArm.rotation.z = variant === 'sari' ? -0.2 : 0.2;
+      offArm.rotation.x = -stride * 0.45;
+      head.rotation.y = Math.sin(elapsed * 2 + seed) * 0.08;
+      return;
+    }
+
+    // Idle persona animation based on current activity & proximity to player!
+    body.rotation.x = THREE.MathUtils.lerp(body.rotation.x, 0, Math.min(1, dt * 8));
+    body.position.y = THREE.MathUtils.lerp(body.position.y, Math.sin(elapsed * 2.3 + seed) * 0.018, Math.min(1, dt * 8));
+    offArm.rotation.x = THREE.MathUtils.lerp(offArm.rotation.x, 0, Math.min(1, dt * 8));
+
+    if (noticePlayer || activity === 'shop' || activity === 'festival') {
+      // Friendly wave!
+      mainArm.rotation.x = THREE.MathUtils.lerp(mainArm.rotation.x, 0, Math.min(1, dt * 8));
+      const targetZRot = variant === 'sari' ? -2.2 + Math.sin(elapsed * 5.2 + seed) * 0.3 : 2.2 + Math.sin(elapsed * 5.2 + seed) * 0.3;
+      mainArm.rotation.z = THREE.MathUtils.lerp(mainArm.rotation.z, targetZRot, Math.min(1, dt * 9));
+      head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, 0, Math.min(1, dt * 8));
+    } else if (activity === 'forge') {
+      // Blacksmith rhythmic hammering!
+      const hammer = Math.pow(Math.abs(Math.sin(elapsed * 3.8 + seed)), 1.5);
+      mainArm.rotation.z = THREE.MathUtils.lerp(mainArm.rotation.z, 0.25, Math.min(1, dt * 8));
+      mainArm.rotation.x = -0.35 - hammer * 1.15;
+      body.rotation.x = hammer * 0.14;
+    } else if (activity === 'flowers') {
+      // Gentle tending sway
+      mainArm.rotation.z = THREE.MathUtils.lerp(mainArm.rotation.z, -0.45, Math.min(1, dt * 8));
+      mainArm.rotation.x = -0.5 + Math.sin(elapsed * 2.6 + seed) * 0.22;
+      body.rotation.x = 0.08 + Math.sin(elapsed * 2.2 + seed) * 0.04;
+    } else if (activity === 'research') {
+      // Curious looking around & taking notes
+      mainArm.rotation.z = THREE.MathUtils.lerp(mainArm.rotation.z, 0.35, Math.min(1, dt * 8));
+      mainArm.rotation.x = -0.55 + Math.sin(elapsed * 3.1 + seed) * 0.12;
+      head.rotation.y = Math.sin(elapsed * 1.3 + seed) * 0.32;
+    } else if (activity === 'barista') {
+      // Cheerful counter prep bounce
+      body.position.y = Math.abs(Math.sin(elapsed * 3.2 + seed)) * 0.025;
+      mainArm.rotation.z = THREE.MathUtils.lerp(mainArm.rotation.z, 0.4, Math.min(1, dt * 8));
+      mainArm.rotation.x = -0.6 + Math.sin(elapsed * 4.5 + seed) * 0.18;
+      head.rotation.y = Math.sin(elapsed * 1.8 + seed) * 0.18;
+    } else {
+      // Relaxed scenic breathing (fountain / cafe break / sunset / pier)
+      mainArm.rotation.z = THREE.MathUtils.lerp(mainArm.rotation.z, variant === 'sari' ? -0.22 : 0.22, Math.min(1, dt * 6));
+      mainArm.rotation.x = THREE.MathUtils.lerp(mainArm.rotation.x, Math.sin(elapsed * 1.8 + seed) * 0.08, Math.min(1, dt * 6));
+      head.rotation.y = Math.sin(elapsed * 0.9 + seed) * 0.22;
+    }
+  };
+
+  return { root, update };
+}
+
+export function createShopkeeperSari(shadowTex: THREE.Texture): NpcRig {
   const root = new THREE.Group();
 
   const shadow = new THREE.Mesh(
@@ -287,6 +397,9 @@ export function createShopkeeperSari(shadowTex: THREE.Texture): { root: THREE.Gr
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.02;
   root.add(shadow);
+
+  const body = new THREE.Group();
+  root.add(body);
 
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xeab086, roughness: 0.65 });
   const dressMat = new THREE.MeshStandardMaterial({ color: 0xff7b6b, roughness: 0.7 });
@@ -297,36 +410,38 @@ export function createShopkeeperSari(shadowTex: THREE.Texture): { root: THREE.Gr
   const dress = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.38, 0.72, 12), dressMat);
   dress.position.y = 0.44;
   dress.castShadow = true;
-  root.add(dress);
+  body.add(dress);
 
   const apron = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.4, 0.08), apronMat);
   apron.position.set(0, 0.4, 0.25);
-  root.add(apron);
+  body.add(apron);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.33, 14, 12), skinMat);
+  const head = new THREE.Group();
   head.position.y = 1.1;
-  head.castShadow = true;
-  root.add(head);
+  body.add(head);
+
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.33, 14, 12), skinMat);
+  skull.castShadow = true;
+  head.add(skull);
 
   const hair = new THREE.Mesh(new THREE.SphereGeometry(0.35, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), hairMat);
-  hair.position.set(0, 1.15, -0.04);
+  hair.position.set(0, 0.05, -0.04);
   hair.rotation.x = -0.25;
-  root.add(hair);
+  head.add(hair);
 
   const bun = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), hairMat);
-  bun.position.set(0, 1.38, -0.24);
-  root.add(bun);
+  bun.position.set(0, 0.28, -0.24);
+  head.add(bun);
 
-  // Hibiscus hair flower
   const flower = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), flowerMat);
-  flower.position.set(0.27, 1.24, 0.12);
-  root.add(flower);
+  flower.position.set(0.27, 0.14, 0.12);
+  head.add(flower);
 
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2b201b });
   [-0.11, 0.11].forEach((ex) => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), eyeMat);
-    eye.position.set(ex, 1.11, 0.3);
-    root.add(eye);
+    eye.position.set(ex, 0.01, 0.3);
+    head.add(eye);
   });
 
   const waveArm = new THREE.Group();
@@ -334,25 +449,22 @@ export function createShopkeeperSari(shadowTex: THREE.Texture): { root: THREE.Gr
   const armMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.065, 0.34, 8), skinMat);
   armMesh.position.y = -0.14;
   waveArm.add(armMesh);
-  root.add(waveArm);
+  body.add(waveArm);
 
-  const otherArm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.065, 0.32, 8), skinMat);
-  otherArm.position.set(0.34, 0.65, 0);
-  otherArm.rotation.z = 0.25;
-  root.add(otherArm);
+  const offArm = new THREE.Group();
+  offArm.position.set(0.34, 0.78, 0);
+  const otherMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.065, 0.32, 8), skinMat);
+  otherMesh.position.y = -0.14;
+  offArm.add(otherMesh);
+  body.add(offArm);
 
-  const update = (elapsed: number) => {
-    waveArm.rotation.z = -2.1 + Math.sin(elapsed * 4) * 0.25;
-    head.rotation.y = Math.sin(elapsed * 1.1) * 0.12;
-  };
-
-  return { root, update };
+  return attachNpcBehavior(root, body, head, waveArm, offArm, 2.35, 0.4, 'sari');
 }
 
 export function createNpcCharacter(
   variant: 'budi' | 'maya' | 'raka',
   shadowTex: THREE.Texture
-): { root: THREE.Group; update: (elapsed: number) => void } {
+): NpcRig {
   const root = new THREE.Group();
 
   const shadow = new THREE.Mesh(
@@ -362,6 +474,9 @@ export function createNpcCharacter(
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.02;
   root.add(shadow);
+
+  const body = new THREE.Group();
+  root.add(body);
 
   const skinMat = new THREE.MeshStandardMaterial({
     color: variant === 'budi' ? 0xdca074 : variant === 'raka' ? 0xe6af82 : 0xeeb68c,
@@ -383,46 +498,47 @@ export function createNpcCharacter(
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.34, 0.74, 12), outfitMat);
   torso.position.y = 0.45;
   torso.castShadow = true;
-  root.add(torso);
+  body.add(torso);
 
   const sash = new THREE.Mesh(new THREE.BoxGeometry(0.46, variant === 'raka' ? 0.36 : 0.12, 0.46), accentMat);
   sash.position.set(0, variant === 'raka' ? 0.36 : 0.44, variant === 'raka' ? 0.08 : 0);
-  root.add(sash);
+  body.add(sash);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.33, 14, 12), skinMat);
+  const head = new THREE.Group();
   head.position.y = 1.1;
-  head.castShadow = true;
-  root.add(head);
+  body.add(head);
+
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.33, 14, 12), skinMat);
+  skull.castShadow = true;
+  head.add(skull);
 
   const hair = new THREE.Mesh(new THREE.SphereGeometry(0.35, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
-  hair.position.set(0, 1.15, -0.04);
+  hair.position.set(0, 0.05, -0.04);
   hair.rotation.x = -0.25;
-  root.add(hair);
+  head.add(hair);
 
   if (variant === 'budi') {
     const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.54, 0.08, 14), accentMat);
-    hat.position.y = 1.32;
+    hat.position.y = 0.22;
     const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.31, 0.22, 12), accentMat);
-    crown.position.y = 1.44;
-    root.add(hat, crown);
+    crown.position.y = 0.34;
+    head.add(hat, crown);
   } else if (variant === 'raka') {
-    // Cozy barista cap
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.31, 0.16, 12), accentMat);
-    cap.position.set(0, 1.38, -0.02);
-    root.add(cap);
+    cap.position.set(0, 0.28, -0.02);
+    head.add(cap);
   } else {
-    // Maya's diver visor band
     const visor = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.055, 8, 16), accentMat);
     visor.rotation.x = Math.PI / 2.2;
-    visor.position.set(0, 1.24, 0.05);
-    root.add(visor);
+    visor.position.set(0, 0.14, 0.05);
+    head.add(visor);
   }
 
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x241913 });
   [-0.11, 0.11].forEach((ex) => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), eyeMat);
-    eye.position.set(ex, 1.11, 0.3);
-    root.add(eye);
+    eye.position.set(ex, 0.01, 0.3);
+    head.add(eye);
   });
 
   const waveArm = new THREE.Group();
@@ -430,12 +546,32 @@ export function createNpcCharacter(
   const armMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.065, 0.34, 8), skinMat);
   armMesh.position.y = -0.14;
   waveArm.add(armMesh);
-  root.add(waveArm);
+  body.add(waveArm);
 
-  const otherArm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.065, 0.32, 8), skinMat);
-  otherArm.position.set(-0.35, 0.64, 0);
-  otherArm.rotation.z = -0.22;
-  root.add(otherArm);
+  // Cute signature hand props!
+  if (variant === 'budi') {
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.45, 6), new THREE.MeshStandardMaterial({ color: 0x8f5d32 }));
+    handle.rotation.x = Math.PI / 2;
+    handle.position.set(0, -0.26, 0.18);
+    const mallet = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.22), new THREE.MeshStandardMaterial({ color: 0x9aa4ad, metalness: 0.6 }));
+    mallet.position.set(0, -0.26, 0.38);
+    waveArm.add(handle, mallet);
+  } else if (variant === 'maya') {
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.3), new THREE.MeshStandardMaterial({ color: 0xf4e4c1 }));
+    pad.position.set(0, -0.28, 0.16);
+    waveArm.add(pad);
+  } else {
+    const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.14, 8), new THREE.MeshStandardMaterial({ color: 0xfff8ec }));
+    mug.position.set(0, -0.28, 0.12);
+    waveArm.add(mug);
+  }
+
+  const offArm = new THREE.Group();
+  offArm.position.set(-0.35, 0.78, 0);
+  const otherMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.065, 0.32, 8), skinMat);
+  otherMesh.position.y = -0.14;
+  offArm.add(otherMesh);
+  body.add(offArm);
 
   const tag = { kind: 'npc', npcId: variant };
   root.userData = tag;
@@ -443,11 +579,7 @@ export function createNpcCharacter(
     o.userData = tag;
   });
 
-  const offset = variant === 'budi' ? 0.8 : 2.1;
-  const update = (elapsed: number) => {
-    waveArm.rotation.z = 2.0 + Math.sin(elapsed * 3.5 + offset) * 0.22;
-    head.rotation.y = Math.sin(elapsed * 1.0 + offset) * 0.15;
-  };
-
-  return { root, update };
+  const seed = variant === 'budi' ? 1.5 : variant === 'maya' ? 3.1 : 4.7;
+  const speed = variant === 'budi' ? 2.55 : variant === 'maya' ? 2.4 : 2.25;
+  return attachNpcBehavior(root, body, head, waveArm, offArm, speed, seed, variant);
 }
