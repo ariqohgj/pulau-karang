@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import { CROPS, DECORATIONS, FARM_COLS, FARM_ROWS, TILE_SIZE, gridToWorld } from './data';
+import {
+  createGambrelRoof,
+  createLushFlowerBed,
+  createLushPalm,
+  createPitchedRoof,
+  createWindowWithShutters,
+} from './meshKit';
 import type { TextureBundle } from './textures';
 import type { CropId, DecorationId, PlotObstacle, PlotState } from './types';
 
@@ -41,99 +48,6 @@ export interface WorldRefs {
   leafMats: THREE.MeshStandardMaterial[];
   seasonParticles: THREE.Points;
   seasonParticleMat: THREE.PointsMaterial;
-}
-
-function createPalmTree(
-  scale = 1,
-  lean = 0.25,
-  sharedLeaf?: THREE.MeshStandardMaterial,
-  sharedLeafLight?: THREE.MeshStandardMaterial
-): THREE.Group {
-  const g = new THREE.Group();
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0xa2744a, roughness: 0.9 });
-  const leafMat = sharedLeaf ?? new THREE.MeshStandardMaterial({ color: 0x3ea64b, roughness: 0.72, side: THREE.DoubleSide });
-  const leafLightMat =
-    sharedLeafLight ?? new THREE.MeshStandardMaterial({ color: 0x56be54, roughness: 0.72, side: THREE.DoubleSide });
-  const cocoMat = new THREE.MeshStandardMaterial({ color: 0x6f4a27, roughness: 0.85 });
-
-  let currY = 0;
-  let currX = 0;
-  const segs = 6;
-  for (let i = 0; i < segs; i++) {
-    const rBot = 0.28 - i * 0.028;
-    const rTop = 0.24 - i * 0.025;
-    const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, 0.75, 8), trunkMat);
-    const tilt = lean * (i / segs);
-    seg.position.set(currX, currY + 0.36, 0);
-    seg.rotation.z = -tilt;
-    seg.castShadow = true;
-    g.add(seg);
-    currX += Math.sin(tilt) * 0.62;
-    currY += Math.cos(tilt) * 0.68;
-  }
-
-  const crown = new THREE.Group();
-  crown.position.set(currX, currY, 0);
-  g.add(crown);
-
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2;
-    const coco = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), cocoMat);
-    coco.position.set(Math.cos(a) * 0.2, -0.15, Math.sin(a) * 0.2);
-    crown.add(coco);
-  }
-
-  const frondCount = 7;
-  for (let i = 0; i < frondCount; i++) {
-    const angle = (i / frondCount) * Math.PI * 2;
-    const frondPivot = new THREE.Group();
-    frondPivot.rotation.y = angle;
-    const frond = new THREE.Mesh(
-      new THREE.ConeGeometry(0.46, 2.25, 5),
-      i % 2 === 0 ? leafMat : leafLightMat
-    );
-    frond.scale.set(0.95, 1, 0.2);
-    frond.rotation.z = -Math.PI * 0.38;
-    frond.position.set(0.98, 0.24, 0);
-    frond.castShadow = true;
-    const tip = new THREE.Mesh(
-      new THREE.ConeGeometry(0.3, 1.0, 4),
-      i % 2 === 0 ? leafLightMat : leafMat
-    );
-    tip.scale.set(0.9, 1, 0.16);
-    tip.rotation.z = -Math.PI * 0.68;
-    tip.position.set(2.05, -0.05, 0);
-    frondPivot.add(frond, tip);
-    crown.add(frondPivot);
-  }
-
-  g.scale.setScalar(scale);
-  return g;
-}
-
-function createFlowerCluster(color: number, x: number, z: number, sharedBush?: THREE.MeshStandardMaterial): THREE.Group {
-  const g = new THREE.Group();
-  const petalMat = new THREE.MeshStandardMaterial({ color, roughness: 0.55 });
-  const centerMat = new THREE.MeshStandardMaterial({ color: 0xffdf6b, roughness: 0.4 });
-  const bushMat = sharedBush ?? new THREE.MeshStandardMaterial({ color: 0x45a34e, roughness: 0.85 });
-
-  const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 7), bushMat);
-  tuft.scale.set(1.2, 0.55, 1.1);
-  tuft.position.y = 0.12;
-  g.add(tuft);
-
-  for (let i = 0; i < 4; i++) {
-    const a = i * 1.65 + x * 0.3;
-    const dist = 0.16 + (i % 2) * 0.14;
-    const flower = new THREE.Mesh(new THREE.SphereGeometry(0.11, 7, 6), petalMat);
-    flower.scale.set(1, 0.55, 1);
-    flower.position.set(Math.cos(a) * dist, 0.28 + (i % 2) * 0.06, Math.sin(a) * dist);
-    const center = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), centerMat);
-    center.position.set(flower.position.x, flower.position.y + 0.04, flower.position.z);
-    g.add(flower, center);
-  }
-  g.position.set(x, 0, z);
-  return g;
 }
 
 function createCloud(scale = 1): THREE.Group {
@@ -678,14 +592,27 @@ export function buildIslandWorld(
   });
   lanternBulbs.push(winGlowMat);
 
-  const porch = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.35, 2.2), trimMat);
+  const plinth = new THREE.Mesh(
+    new THREE.BoxGeometry(5.65, 0.36, 4.05),
+    new THREE.MeshStandardMaterial({ color: 0xa69f93, roughness: 0.92 })
+  );
+  plinth.position.set(0, 0.18, 0);
+  plinth.receiveShadow = true;
+  house.add(plinth);
+
+  const porch = new THREE.Mesh(new THREE.BoxGeometry(5.85, 0.34, 2.2), trimMat);
   porch.position.set(0, 0.17, 1.95);
   porch.receiveShadow = true;
   porch.castShadow = true;
-  house.add(porch);
+  const porchStep = new THREE.Mesh(
+    new THREE.BoxGeometry(1.75, 0.16, 0.48),
+    new THREE.MeshStandardMaterial({ color: 0xc2b9a9, roughness: 0.9 })
+  );
+  porchStep.position.set(0, 0.08, 3.22);
+  house.add(porch, porchStep);
 
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.8, 3.8), wallMat);
-  walls.position.set(0, 1.4, 0);
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.75, 3.8), wallMat);
+  walls.position.set(0, 0.34 + 1.375, 0);
   walls.castShadow = true;
   walls.receiveShadow = true;
   house.add(walls);
@@ -693,72 +620,72 @@ export function buildIslandWorld(
   [
     [-2.7, 1.9], [2.7, 1.9], [-2.7, -1.9], [2.7, -1.9],
   ].forEach(([px, pz]) => {
-    const col = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.9, 0.28), trimMat);
-    col.position.set(px, 1.45, pz);
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.86, 0.28), trimMat);
+    col.position.set(px, 0.34 + 1.43, pz);
     col.castShadow = true;
     house.add(col);
   });
 
+  // Porch pillars & wooden railings flanking the doorway
   [-2.5, 2.5].forEach((px) => {
-    const pCol = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 2.2, 8), trimMat);
-    pCol.position.set(px, 1.4, 2.8);
+    const pCol = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 2.45, 8), trimMat);
+    pCol.position.set(px, 1.52, 2.82);
     pCol.castShadow = true;
-    house.add(pCol);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.1, 0.1), trimMat);
+    rail.position.set(px < 0 ? -1.6 : 1.6, 0.95, 2.82);
+    const railPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.65, 0.12), trimMat);
+    railPost.position.set(px < 0 ? -0.78 : 0.78, 0.66, 2.82);
+    house.add(pCol, rail, railPost);
   });
 
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.7, 2.35, 4), roofMat);
-  roof.rotation.y = Math.PI / 4;
-  roof.scale.set(1.22, 1, 0.96);
-  roof.position.set(0, 3.9, 0.1);
-  roof.castShadow = true;
+  // True overhanging pitched gable roof (replaces pointy 4-sided cone!)
+  const roof = createPitchedRoof(5.4, 4.9, 2.15, 0.52, roofMat, trimMat);
+  roof.position.set(0, 3.04, 0.55);
   house.add(roof);
 
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.32, 2.02, 0.16), trimMat);
+  doorFrame.position.set(0, 1.32, 1.92);
   const door = new THREE.Mesh(
-    new THREE.BoxGeometry(1.15, 1.9, 0.14),
+    new THREE.BoxGeometry(1.12, 1.88, 0.18),
     new THREE.MeshStandardMaterial({ color: 0x3b8ea5, roughness: 0.65 })
   );
-  door.position.set(0, 1.25, 1.92);
-  house.add(door);
+  door.position.set(0, 1.28, 1.94);
+  house.add(doorFrame, door);
   const knob = new THREE.Mesh(
     new THREE.SphereGeometry(0.08, 8, 8),
     new THREE.MeshStandardMaterial({ color: 0xf4c542, metalness: 0.6, roughness: 0.3 })
   );
-  knob.position.set(0.35, 1.15, 2.02);
+  knob.position.set(0.35, 1.18, 2.06);
   house.add(knob);
 
   [-1.65, 1.65].forEach((wx) => {
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 0.12), trimMat);
-    frame.position.set(wx, 1.65, 1.92);
-    const pane = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.78, 0.15), winGlowMat);
-    pane.position.set(wx, 1.65, 1.92);
-    house.add(frame, pane);
+    const win = createWindowWithShutters(0.84, 0.78, winGlowMat, trimMat, 0x3b8ea5, false);
+    win.position.set(wx, 1.82, 1.93);
+    house.add(win);
   });
 
-  // House Lv.2 Upgrade Group (flower boxes, porch awning, fairy string lights)
+  // House Lv.2 Upgrade Group (flower boxes, porch fairy lights, pitched side wing)
   const houseLv2Group = new THREE.Group();
   houseLv2Group.visible = false;
   [-1.65, 1.65].forEach((wx) => {
     const box = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.24, 0.34), trimMat);
-    box.position.set(wx, 1.06, 2.1);
+    box.position.set(wx, 1.26, 2.1);
     const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 7), new THREE.MeshStandardMaterial({ color: 0xff6b81 }));
-    bloom.position.set(wx - 0.28, 1.24, 2.1);
+    bloom.position.set(wx - 0.28, 1.44, 2.1);
     const bloom2 = new THREE.Mesh(new THREE.SphereGeometry(0.15, 7, 7), new THREE.MeshStandardMaterial({ color: 0xffd166 }));
-    bloom2.position.set(wx + 0.25, 1.24, 2.1);
+    bloom2.position.set(wx + 0.25, 1.44, 2.1);
     houseLv2Group.add(box, bloom, bloom2);
   });
   for (let i = -2; i <= 2; i++) {
     const fairy = new THREE.Mesh(new THREE.SphereGeometry(0.1, 7, 7), winGlowMat);
-    fairy.position.set(i * 1.1, 2.48 - Math.abs(i) * 0.04, 2.75);
+    fairy.position.set(i * 1.1, 2.68 - Math.abs(i) * 0.04, 2.75);
     houseLv2Group.add(fairy);
   }
-  const sideWing = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.3, 3.2), wallMat);
-  sideWing.position.set(3.4, 1.15, 0);
+  const sideWing = new THREE.Mesh(new THREE.BoxGeometry(1.85, 2.25, 3.2), wallMat);
+  sideWing.position.set(3.4, 0.34 + 1.12, 0);
   sideWing.castShadow = true;
-  const sideRoof = new THREE.Mesh(new THREE.ConeGeometry(2.3, 1.4, 4), roofMat);
-  sideRoof.rotation.y = Math.PI / 4;
-  sideRoof.scale.set(0.95, 1, 1.15);
-  sideRoof.position.set(3.4, 2.95, 0);
-  sideRoof.castShadow = true;
+  const sideRoof = createPitchedRoof(1.85, 3.2, 1.25, 0.32, roofMat, trimMat);
+  sideRoof.position.set(3.4, 0.34 + 2.24, 0);
   houseLv2Group.add(sideWing, sideRoof);
   house.add(houseLv2Group);
 
@@ -789,18 +716,23 @@ export function buildIslandWorld(
   lanternLights.push(porchLight);
 
   const chimney = new THREE.Mesh(
-    new THREE.BoxGeometry(0.75, 1.6, 0.75),
-    new THREE.MeshStandardMaterial({ color: 0xc2b29f, roughness: 0.9 })
+    new THREE.BoxGeometry(0.75, 1.75, 0.75),
+    new THREE.MeshStandardMaterial({ color: 0xb8aa9a, roughness: 0.9 })
   );
-  chimney.position.set(-1.6, 4.1, -0.7);
+  chimney.position.set(-1.6, 4.65, -0.7);
   chimney.castShadow = true;
-  house.add(chimney);
+  const chimneyCap = new THREE.Mesh(
+    new THREE.BoxGeometry(0.92, 0.16, 0.92),
+    new THREE.MeshStandardMaterial({ color: 0x90867a, roughness: 0.9 })
+  );
+  chimneyCap.position.set(-1.6, 5.56, -0.7);
+  house.add(chimney, chimneyCap);
 
   const smokePuffs: { mesh: THREE.Mesh; t: number }[] = [];
   const smokeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, roughness: 1 });
   for (let i = 0; i < 4; i++) {
     const puff = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), smokeMat.clone());
-    puff.position.set(-1.6, 5.1 + i * 0.6, -0.7);
+    puff.position.set(-1.6, 5.75 + i * 0.6, -0.7);
     house.add(puff);
     smokePuffs.push({ mesh: puff, t: i / 4 });
   }
@@ -819,30 +751,53 @@ export function buildIslandWorld(
   nwRock.position.set(-9.6, 0.28, -7.0);
   nwRock.castShadow = true;
   islandGroup.add(nwRock);
-  islandGroup.add(createFlowerCluster(0xffd166, -8.4, -6.2));
+  islandGroup.add(createLushFlowerBed(0xffd166, -8.4, -6.2, bushLeafMat));
 
-  // 7. West Livestock Barn & Fenced Pasture ("Kandang Ternak")
+  // 7. West Livestock Barn & Fenced Pasture ("Kandang Ternak" — Harvest Moon Gambrel Barn!)
   const barn = new THREE.Group();
   barn.position.set(-12.4, 0, -0.4);
   barn.rotation.y = Math.PI / 2 - 0.1;
   islandGroup.add(barn);
   addShadowPad(-12.4, -0.4, 3.6, 4.8);
 
-  const barnBody = new THREE.Mesh(
-    new THREE.BoxGeometry(3.8, 2.3, 2.6),
-    new THREE.MeshStandardMaterial({ color: 0xd96b52, roughness: 0.8 })
+  const barnTrimMat = new THREE.MeshStandardMaterial({ color: 0xf9f3e8, roughness: 0.72 });
+  const barnFoundation = new THREE.Mesh(
+    new THREE.BoxGeometry(4.0, 0.34, 2.8),
+    new THREE.MeshStandardMaterial({ color: 0x9ea2a6, roughness: 0.92 })
   );
-  barnBody.position.y = 1.15;
+  barnFoundation.position.y = 0.17;
+  const barnBody = new THREE.Mesh(
+    new THREE.BoxGeometry(3.8, 2.25, 2.6),
+    new THREE.MeshStandardMaterial({ color: 0xd1523f, roughness: 0.78 })
+  );
+  barnBody.position.y = 0.34 + 1.125;
   barnBody.castShadow = true;
   barnBody.receiveShadow = true;
-  const barnRoof = new THREE.Mesh(new THREE.ConeGeometry(3.2, 1.5, 4), new THREE.MeshStandardMaterial({ color: 0xf4c873, roughness: 0.88 }));
-  barnRoof.rotation.y = Math.PI / 4;
-  barnRoof.scale.set(1.2, 1, 0.88);
-  barnRoof.position.y = 3.0;
-  barnRoof.castShadow = true;
-  const barnDoor = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.45, 0.12), trimMat);
-  barnDoor.position.set(0, 0.72, 1.32);
-  barn.add(barnBody, barnRoof, barnDoor);
+  [-1.88, 1.88].forEach((bx) => {
+    [-1.28, 1.28].forEach((bz) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.32, 0.18), barnTrimMat);
+      post.position.set(bx, 0.34 + 1.14, bz);
+      barn.add(post);
+    });
+  });
+  const barnRoof = createGambrelRoof(3.8, 2.6, 1.65, 0.38, new THREE.MeshStandardMaterial({ color: 0xd99b43, roughness: 0.8 }), barnTrimMat);
+  barnRoof.position.y = 0.34 + 2.22;
+  // White X-braced double barn door
+  const barnDoorBg = new THREE.Mesh(new THREE.BoxGeometry(1.38, 1.48, 0.1), new THREE.MeshStandardMaterial({ color: 0x9c382a, roughness: 0.8 }));
+  barnDoorBg.position.set(0, 0.34 + 0.74, 1.32);
+  const doorBorderT = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.12, 0.14), barnTrimMat);
+  doorBorderT.position.set(0, 0.34 + 1.46, 1.33);
+  const doorMid = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.48, 0.14), barnTrimMat);
+  doorMid.position.set(0, 0.34 + 0.74, 1.33);
+  [-0.36, 0.36].forEach((dx) => {
+    const brace1 = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.08, 0.14), barnTrimMat);
+    brace1.position.set(dx, 0.34 + 0.74, 1.33);
+    brace1.rotation.z = 0.92;
+    const brace2 = brace1.clone();
+    brace2.rotation.z = -0.92;
+    barn.add(brace1, brace2);
+  });
+  barn.add(barnFoundation, barnBody, barnRoof, barnDoorBg, doorBorderT, doorMid);
 
   // Fenced grazing area around (-11.5, 2.5)
   const fenceMat = new THREE.MeshStandardMaterial({ color: 0xd9b382, roughness: 0.85 });
@@ -876,34 +831,40 @@ export function buildIslandWorld(
   troughHit.userData = { kind: 'feed_trough' };
   islandGroup.add(troughHit);
 
-  // 8. Stone Wishing Well (Refill Watering Can)
+  // 8. Stone Wishing Well (Refill Watering Can — pitched shingle roof + crank!)
   const well = new THREE.Group();
   well.position.copy(POIS.well);
   islandGroup.add(well);
   addShadowPad(POIS.well.x, POIS.well.z, 2.8, 2.8);
-  const wellRing = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.95, 1.05, 0.85, 12),
-    new THREE.MeshStandardMaterial({ color: 0xadb5bd, roughness: 0.88 })
+  const wellBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.12, 1.2, 0.18, 12),
+    new THREE.MeshStandardMaterial({ color: 0x9098a0, roughness: 0.9 })
   );
-  wellRing.position.y = 0.42;
+  wellBase.position.y = 0.09;
+  const wellRing = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.95, 1.04, 0.78, 14),
+    new THREE.MeshStandardMaterial({ color: 0xbac1c7, roughness: 0.85 })
+  );
+  wellRing.position.y = 0.48;
   wellRing.castShadow = true;
   wellRing.receiveShadow = true;
   const wellWater = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.75, 0.75, 0.12, 12),
-    new THREE.MeshStandardMaterial({ color: 0x3ec5df, roughness: 0.18 })
+    new THREE.CylinderGeometry(0.76, 0.76, 0.12, 14),
+    new THREE.MeshStandardMaterial({ color: 0x3ec5df, roughness: 0.16, metalness: 0.12 })
   );
-  wellWater.position.y = 0.72;
-  [-0.85, 0.85].forEach((px) => {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 1.65, 7), trimMat);
-    post.position.set(px, 1.4, 0);
+  wellWater.position.y = 0.8;
+  [-0.86, 0.86].forEach((px) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.095, 1.62, 8), trimMat);
+    post.position.set(px, 1.48, 0);
     post.castShadow = true;
     well.add(post);
   });
-  const wellRoof = new THREE.Mesh(new THREE.ConeGeometry(1.45, 0.85, 4), roofMat);
-  wellRoof.rotation.y = Math.PI / 4;
-  wellRoof.position.y = 2.45;
-  wellRoof.castShadow = true;
-  well.add(wellRing, wellWater, wellRoof);
+  const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.72, 8), trimMat);
+  roller.rotation.z = Math.PI / 2;
+  roller.position.y = 1.62;
+  const wellRoof = createPitchedRoof(1.9, 1.55, 0.82, 0.25, roofMat, trimMat);
+  wellRoof.position.y = 2.24;
+  well.add(wellBase, wellRing, wellWater, roller, wellRoof);
 
   const wellHit = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 2.8, 8), new THREE.MeshBasicMaterial({ visible: false }));
   wellHit.position.set(POIS.well.x, 1.4, POIS.well.z);
@@ -1085,7 +1046,7 @@ export function buildIslandWorld(
     [7.2, -9.8, 1.12, 0.28, -0.8],
     [13.6, -2.6, 0.95, 0.3, -1.9],
   ].forEach(([x, z, sc, lean, rotY]) => {
-    const palm = createPalmTree(sc, lean, palmLeafMat, palmLeafLightMat);
+    const palm = createLushPalm(sc, lean, palmLeafMat, palmLeafLightMat);
     palm.position.set(x, -0.1, z);
     palm.rotation.y = rotY;
     islandGroup.add(palm);
@@ -1107,12 +1068,12 @@ export function buildIslandWorld(
   });
 
   // Tropical flowers
-  const flowerColors = [0xff6f81, 0xffd166, 0xfff3f0, 0xff9f43];
+  const flowerColors = [0xff6f81, 0xffd166, 0xf06595, 0xff9f43];
   [
     [-4.2, -6.2], [4.0, -6.4], [-7.4, -0.8], [-8.2, 6.4],
     [8.2, 3.6], [4.5, 8.2], [-4.6, 8.0], [3.6, -4.4],
   ].forEach(([fx, fz], i) => {
-    islandGroup.add(createFlowerCluster(flowerColors[i % flowerColors.length], fx, fz, bushLeafMat));
+    islandGroup.add(createLushFlowerBed(flowerColors[i % flowerColors.length], fx, fz, bushLeafMat));
   });
 
   // Clouds

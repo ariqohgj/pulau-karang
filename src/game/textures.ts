@@ -26,6 +26,7 @@ export interface TextureBundle {
   water: THREE.CanvasTexture;
   wood: THREE.CanvasTexture;
   roof: THREE.CanvasTexture;
+  roofNeutral: THREE.CanvasTexture;
   awning: THREE.CanvasTexture;
   cobble: THREE.CanvasTexture;
   shadowBlob: THREE.CanvasTexture;
@@ -170,6 +171,25 @@ export function createTextures(): TextureBundle {
   }
   const roof = finalizeTexture(rc, 2, 2);
 
+  // 7b. Neutral grayscale shingle tiles for crisp colored town roofs (green/teal/orange/coral)
+  const [rnc, rn] = makeCanvas(128);
+  rn.fillStyle = '#ececec';
+  rn.fillRect(0, 0, 128, 128);
+  for (let row = 0; row < 8; row++) {
+    const y = row * 16;
+    const offset = row % 2 === 0 ? 0 : 12;
+    for (let x = -16; x < 144; x += 24) {
+      rn.fillStyle = (row + Math.floor(x / 24)) % 2 === 0 ? '#f8f8f8' : '#dedede';
+      rn.beginPath();
+      rn.arc(x + offset, y + 8, 12, 0, Math.PI, false);
+      rn.fill();
+      rn.strokeStyle = '#b6b6b6';
+      rn.lineWidth = 1.5;
+      rn.stroke();
+    }
+  }
+  const roofNeutral = finalizeTexture(rnc, 2, 2);
+
   // 8. Market stall striped coral/cream awning
   const [ac, a] = makeCanvas(128);
   for (let i = 0; i < 8; i++) {
@@ -217,6 +237,7 @@ export function createTextures(): TextureBundle {
     water,
     wood,
     roof,
+    roofNeutral,
     awning,
     cobble,
     shadowBlob,

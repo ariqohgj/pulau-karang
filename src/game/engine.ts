@@ -2210,7 +2210,7 @@ export class GameEngine {
       });
       this.world.smokePuffs.forEach((p) => {
         p.t = (p.t + dt * 0.24) % 1;
-        p.mesh.position.y = 4.9 + p.t * 2.4;
+        p.mesh.position.y = 5.55 + p.t * 2.4;
         p.mesh.position.x = -1.6 + Math.sin(p.t * 4 + this.elapsed) * 0.2;
         p.mesh.scale.setScalar(0.55 + p.t * 1.15);
         (p.mesh.material as THREE.MeshStandardMaterial).opacity = (1 - p.t) * 0.5;
@@ -2232,11 +2232,7 @@ export class GameEngine {
     } else if (this.zone === 'town') {
       this.textures.water.offset.x += dt * 0.035;
       this.textures.water.offset.y += dt * 0.022;
-      this.townZone.foamRing.scale.set(
-        1.06 + Math.sin(this.elapsed * 1.4) * 0.016,
-        0.82 + Math.sin(this.elapsed * 1.4) * 0.012,
-        1
-      );
+      this.townZone.foamRing.scale.setScalar(1 + Math.sin(this.elapsed * 1.4) * 0.015);
       const isFest = getFestivalForDay(this.state.day) !== null;
       for (const id of NPC_ORDER) {
         const stop = getNpcScheduleTarget(id, this.state.timeMinutes, this.state.weather, isFest);

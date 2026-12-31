@@ -118,9 +118,10 @@ export const TOWN_CIRCLE_COLLIDERS: CircleCollider[] = [
   { x: -4.2, z: 3.2, r: 0.2 },
   { x: 4.2, z: 3.2, r: 0.2 },
   { x: -10.8, z: 2.4, r: 0.2 },
-  // Shop props (Budi barrel & Sari planter crate)
+  // Shop props (Budi barrel & Sari produce crates)
   { x: 4.3, z: -3.9, r: 0.36 },
-  { x: -8.8, z: -3.1, r: 0.42 },
+  { x: -8.8, z: -3.05, r: 0.42 },
+  { x: -4.8, z: -3.05, r: 0.42 },
   // Palm tree trunks
   { x: -12.2, z: -6.2, r: 0.36 },
   { x: 12.4, z: -5.8, r: 0.36 },
