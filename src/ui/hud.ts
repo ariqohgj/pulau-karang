@@ -115,6 +115,8 @@ export class HudController {
   private calendarContent = document.getElementById('calendar-content')!;
   private calTrendFoot = document.getElementById('cal-trend-foot')!;
   private festivalModal = document.getElementById('festival-modal')!;
+  private btnCloseFestival = document.getElementById('btn-close-festival') as HTMLButtonElement;
+  private minigameLocked = false;
   private festTitle = document.getElementById('fest-title')!;
   private festSubtitle = document.getElementById('fest-subtitle')!;
   private festivalContent = document.getElementById('festival-content')!;
@@ -263,7 +265,13 @@ export class HudController {
     document.getElementById('btn-close-bag')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-close-cafe')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-close-calendar')!.addEventListener('click', () => this.closeModals());
-    document.getElementById('btn-close-festival')!.addEventListener('click', () => this.closeModals());
+    this.btnCloseFestival.addEventListener('click', () => {
+      if (this.minigameLocked) {
+        this.showToast('Selesaikan minigame dulu sebelum menutup!', 'warn');
+        return;
+      }
+      this.closeModals();
+    });
     document.getElementById('btn-close-event')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-close-home')!.addEventListener('click', () => this.closeModals());
     document.getElementById('btn-wedding-done')!.addEventListener('click', () => {
@@ -294,6 +302,7 @@ export class HudController {
     this.modalBackdrop.addEventListener('click', (e) => {
       if (
         e.target === this.modalBackdrop &&
+        !this.minigameLocked &&
         this.summaryModal.classList.contains('hidden') &&
         this.weddingModal.classList.contains('hidden')
       ) {
@@ -304,14 +313,20 @@ export class HudController {
     window.addEventListener('keydown', (e) => {
       if (!this.latest?.started) return;
       if (e.code === 'KeyB') {
+        if (this.minigameLocked) {
+          this.showToast('Selesaikan minigame dulu!', 'warn');
+          return;
+        }
         if (this.bagModal.classList.contains('hidden')) this.openBag();
         else this.closeModals();
-      } else if (
-        e.code === 'Escape' &&
-        this.summaryModal.classList.contains('hidden') &&
-        this.weddingModal.classList.contains('hidden')
-      ) {
-        this.closeModals();
+      } else if (e.code === 'Escape') {
+        if (this.minigameLocked) {
+          this.showToast('Selesaikan minigame dulu!', 'warn');
+          return;
+        }
+        if (this.summaryModal.classList.contains('hidden') && this.weddingModal.classList.contains('hidden')) {
+          this.closeModals();
+        }
       }
     });
   }
@@ -1411,12 +1426,14 @@ export class HudController {
         this.cleanupMinigame();
         this.cleanupMinigame = null;
       }
+      this.setMinigameLocked(true);
       this.cleanupMinigame = mountFestivalMinigame({
         container: this.festivalContent,
         kind,
         onSfx: (sfx) => this.engine.playMinigameSfx(sfx),
         onFinish: (score, summaryLine) => {
           this.cleanupMinigame = null;
+          this.setMinigameLocked(false);
           const result = this.engine.finishFestivalMinigame(kind, score, {
             submittedItem: selectedItem,
             wishId: selectedWishId,
@@ -1800,7 +1817,14 @@ export class HudController {
     this.summaryBody.innerHTML = lines.join('');
   }
 
+  private setMinigameLocked(locked: boolean): void {
+    this.minigameLocked = locked;
+    this.btnCloseFestival.disabled = locked;
+    this.btnCloseFestival.classList.toggle('hidden', locked);
+  }
+
   closeModals(): void {
+    if (this.minigameLocked) return;
     this.closeAllInnerModals();
     this.modalBackdrop.classList.add('hidden');
     this.engine.setPaused(false);
@@ -1811,6 +1835,7 @@ export class HudController {
       this.cleanupMinigame();
       this.cleanupMinigame = null;
     }
+    this.setMinigameLocked(false);
     this.modalBackdrop.classList.remove('dialog-mode');
     this.shopModal.classList.add('hidden');
     this.bagModal.classList.add('hidden');
