@@ -203,6 +203,7 @@ export class GameEngine {
   private started = false;
   private paused = false;
   private transitioning = false;
+  private zonePortalCooldown = 0;
 
   // Input
   private keys = new Set<string>();
@@ -581,6 +582,7 @@ export class GameEngine {
           this.player.root.rotation.y = 0;
         }
       }
+      this.zonePortalCooldown = 0.85;
       this.updateAtmosphere();
       this.emitHud();
       if (veil) veil.classList.remove('active');
@@ -734,6 +736,8 @@ export class GameEngine {
     this.mineNodes = buildMineNodesForFloor(this.state.mineFloor);
     this.syncMineNodes();
     this.player.root.position.set(0, 0, 4.2);
+    this.player.root.rotation.y = Math.PI;
+    this.zonePortalCooldown = 0.85;
     this.audio.playRock();
     this.cb.onToast(`Turun ke Gua Tambang Lantai ${this.state.mineFloor}!`, 'success');
     this.persistSave();
@@ -1824,6 +1828,7 @@ export class GameEngine {
 
       this.player.root.position.set(-1.35, 0, -1.25);
       this.player.root.rotation.y = 0.6;
+      this.zonePortalCooldown = 0.85;
       this.updateAtmosphere();
       this.persistSave();
       this.emitHud();
@@ -2160,14 +2165,6 @@ export class GameEngine {
     if (this.zone === 'home_interior') {
       candidates.push(
         {
-          x: HOME_POIS.exitDoor.x,
-          z: HOME_POIS.exitDoor.z,
-          maxDist: 2.1,
-          minDot: 0.35,
-          prompt: { kind: 'exit_interior', label: 'Keluar ke Kebun', shortLabel: 'Keluar' },
-          run: () => this.enterZone('island'),
-        },
-        {
           x: HOME_POIS.bed.x,
           z: HOME_POIS.bed.z,
           maxDist: 2.3,
@@ -2265,36 +2262,26 @@ export class GameEngine {
       this.zone === 'maya_interior'
     ) {
       const z = this.zone;
-      candidates.push(
-        {
-          x: SHOP_INTERIOR_POIS.exitDoor.x,
-          z: SHOP_INTERIOR_POIS.exitDoor.z,
-          maxDist: 2.1,
-          minDot: 0.35,
-          prompt: { kind: 'exit_interior', label: 'Keluar ke Kota Karang', shortLabel: 'Keluar' },
-          run: () => this.enterZone('town'),
+      candidates.push({
+        x: SHOP_INTERIOR_POIS.counter.x,
+        z: SHOP_INTERIOR_POIS.counter.z,
+        maxDist: 2.9,
+        minDot: 0.2,
+        prompt:
+          z === 'sari_interior'
+            ? { kind: 'shop', label: 'Toko Bibit Sari (Bibit, Jual & Hadiah)', shortLabel: 'Toko' }
+            : z === 'budi_interior'
+              ? { kind: 'npc', label: 'Bengkel Budi (Alat, Bahan & Ternak)', shortLabel: 'Budi' }
+              : z === 'cafe_interior'
+                ? { kind: 'cafe', label: 'Pesan di Kafe Kelapa (Raka)', shortLabel: 'Kafe' }
+                : { kind: 'npc', label: 'Bicara dengan Maya', shortLabel: 'Maya' },
+        run: () => {
+          if (z === 'sari_interior') this.interactWithNpc('sari');
+          else if (z === 'budi_interior') this.interactWithNpc('budi');
+          else if (z === 'cafe_interior') this.interactWithNpc('raka');
+          else this.interactWithNpc('maya');
         },
-        {
-          x: SHOP_INTERIOR_POIS.counter.x,
-          z: SHOP_INTERIOR_POIS.counter.z,
-          maxDist: 2.9,
-          minDot: 0.2,
-          prompt:
-            z === 'sari_interior'
-              ? { kind: 'shop', label: 'Toko Bibit Sari (Bibit, Jual & Hadiah)', shortLabel: 'Toko' }
-              : z === 'budi_interior'
-                ? { kind: 'npc', label: 'Bengkel Budi (Alat, Bahan & Ternak)', shortLabel: 'Budi' }
-                : z === 'cafe_interior'
-                  ? { kind: 'cafe', label: 'Pesan di Kafe Kelapa (Raka)', shortLabel: 'Kafe' }
-                  : { kind: 'npc', label: 'Bicara dengan Maya', shortLabel: 'Maya' },
-          run: () => {
-            if (z === 'sari_interior') this.interactWithNpc('sari');
-            else if (z === 'budi_interior') this.interactWithNpc('budi');
-            else if (z === 'cafe_interior') this.interactWithNpc('raka');
-            else this.interactWithNpc('maya');
-          },
-        }
-      );
+      });
       return this.pickFacingCandidate(candidates);
     }
 
@@ -2306,46 +2293,6 @@ export class GameEngine {
       const cafeSt = getShopOpenStatus('cafe', this.state.day, this.state.timeMinutes, festName);
       const mayaSt = getShopOpenStatus('maya', this.state.day, this.state.timeMinutes, festName);
       candidates.push(
-        {
-          x: TOWN_POIS.westBridge.x,
-          z: TOWN_POIS.westBridge.z,
-          maxDist: 3.0,
-          minDot: 0.35,
-          prompt: { kind: 'town_exit', label: '← Kembali ke Kebun', shortLabel: 'Kebun' },
-          run: () => this.enterZone('island'),
-        },
-        {
-          x: TOWN_POIS.eastGate.x,
-          z: TOWN_POIS.eastGate.z,
-          maxDist: 3.0,
-          minDot: 0.35,
-          prompt: { kind: 'enter_plaza', label: 'Masuk Lapangan Kota Karang →', shortLabel: 'Lapangan' },
-          run: () => this.enterZone('plaza'),
-        },
-        {
-          x: TOWN_POIS.southBeach.x,
-          z: TOWN_POIS.southBeach.z,
-          maxDist: 2.9,
-          minDot: 0.35,
-          prompt: { kind: 'enter_beach', label: 'Turun ke Tepi Pantai Karang ↓', shortLabel: 'Pantai' },
-          run: () => this.enterZone('beach'),
-        },
-        {
-          x: TOWN_POIS.mineEntrance.x,
-          z: TOWN_POIS.mineEntrance.z,
-          maxDist: 3.2,
-          minDot: 0.35,
-          prompt: { kind: 'mine_enter', label: 'Masuk Gua Tambang Karang', shortLabel: 'Tambang' },
-          run: () => this.enterZone('mine'),
-        },
-        {
-          x: TOWN_POIS.diveBuoy.x,
-          z: TOWN_POIS.diveBuoy.z,
-          maxDist: 3.2,
-          minDot: 0.35,
-          prompt: { kind: 'reef_enter', label: 'Menyelam ke Terumbu Karang', shortLabel: 'Selam' },
-          run: () => this.enterZone('reef'),
-        },
         {
           x: -6.8,
           z: -3.2,
@@ -2415,31 +2362,21 @@ export class GameEngine {
       const fest = getFestivalForDay(this.state.day);
       const activeBig =
         fest && fest.kind !== 'swim' && fest.kind !== 'fishing' && !this.state.festivalClaimedDays.includes(this.state.day);
-      candidates.push(
-        {
-          x: PLAZA_POIS.westGate.x,
-          z: PLAZA_POIS.westGate.z,
-          maxDist: 2.8,
-          minDot: 0.35,
-          prompt: { kind: 'town_exit', label: '← Kembali ke Kota Karang', shortLabel: 'Kota' },
-          run: () => this.enterZone('town'),
+      candidates.push({
+        x: PLAZA_POIS.stage.x,
+        z: PLAZA_POIS.stage.z,
+        maxDist: 3.8,
+        minDot: 0.2,
+        prompt: {
+          kind: 'festival_stage',
+          label: activeBig ? `Mulai ${fest.name}!` : 'Panggung Festival (Latihan)',
+          shortLabel: activeBig ? 'Lomba!' : 'Latihan',
         },
-        {
-          x: PLAZA_POIS.stage.x,
-          z: PLAZA_POIS.stage.z,
-          maxDist: 3.8,
-          minDot: 0.2,
-          prompt: {
-            kind: 'festival_stage',
-            label: activeBig ? `Mulai ${fest.name}!` : 'Panggung Festival (Latihan)',
-            shortLabel: activeBig ? 'Lomba!' : 'Latihan',
-          },
-          run: () => {
-            this.audio.playClick();
-            this.openPlazaStageEvent();
-          },
-        }
-      );
+        run: () => {
+          this.audio.playClick();
+          this.openPlazaStageEvent();
+        },
+      });
       for (const id of NPC_ORDER) {
         const np = this.plazaZone.npcs[id].root.position;
         candidates.push({
@@ -2459,14 +2396,6 @@ export class GameEngine {
       const fest = getFestivalForDay(this.state.day);
       const activeSwim = fest?.kind === 'swim' && !this.state.festivalClaimedDays.includes(this.state.day);
       candidates.push(
-        {
-          x: BEACH_POIS.northGate.x,
-          z: BEACH_POIS.northGate.z,
-          maxDist: 2.8,
-          minDot: 0.35,
-          prompt: { kind: 'town_exit', label: '↑ Kembali ke Kota Karang', shortLabel: 'Kota' },
-          run: () => this.enterZone('town'),
-        },
         {
           x: BEACH_POIS.swimStart.x,
           z: BEACH_POIS.swimStart.z,
@@ -2514,28 +2443,6 @@ export class GameEngine {
     }
 
     if (this.zone === 'mine') {
-      candidates.push(
-        {
-          x: MINE_POIS.exitLadder.x,
-          z: MINE_POIS.exitLadder.z,
-          maxDist: 2.5,
-          minDot: 0.4,
-          prompt: { kind: 'mine_exit', label: 'Kembali ke Kota Karang', shortLabel: 'Keluar' },
-          run: () => this.enterZone('town'),
-        },
-        {
-          x: MINE_POIS.downLadder.x,
-          z: MINE_POIS.downLadder.z,
-          maxDist: 2.5,
-          minDot: 0.35,
-          prompt: {
-            kind: 'mine_down',
-            label: `Turun ke Lantai ${Math.min(5, this.state.mineFloor + 1)}`,
-            shortLabel: 'Turun',
-          },
-          run: () => this.descendMineFloor(),
-        }
-      );
       for (const mn of this.mineNodes) {
         if (mn.broken) continue;
         const name =
@@ -2554,14 +2461,6 @@ export class GameEngine {
     }
 
     if (this.zone === 'reef') {
-      candidates.push({
-        x: REEF_POIS.surfaceBuoy.x,
-        z: REEF_POIS.surfaceBuoy.z,
-        maxDist: 2.6,
-        minDot: 0.4,
-        prompt: { kind: 'reef_exit', label: 'Naik ke Kota Karang', shortLabel: 'Naik' },
-        run: () => this.enterZone('town'),
-      });
       for (const node of this.reefNodes) {
         if (node.cleared) continue;
         candidates.push({
@@ -2630,14 +2529,6 @@ export class GameEngine {
       });
     }
     candidates.push(
-      {
-        x: POIS.eastBridge.x,
-        z: POIS.eastBridge.z,
-        maxDist: 2.8,
-        minDot: 0.35,
-        prompt: { kind: 'town_enter', label: 'Menyeberang ke Kota Karang →', shortLabel: 'Kota' },
-        run: () => this.enterZone('town'),
-      },
       {
         x: POIS.feedTrough.x,
         z: POIS.feedTrough.z,
@@ -3594,7 +3485,81 @@ export class GameEngine {
     }
 
     this.clampToBounds(this.player.root.position);
+    if (this.zonePortalCooldown > 0) {
+      this.zonePortalCooldown = Math.max(0, this.zonePortalCooldown - dt);
+    } else if (moving && !this.transitioning) {
+      this.checkSeamlessZonePortals();
+    }
     this.player.update(dt, moving, this.elapsed);
+  }
+
+  private checkSeamlessZonePortals(): void {
+    const pos = this.player.root.position;
+    if (this.zone === 'island') {
+      if (pos.x >= 12.6 && Math.abs(pos.z - 1.0) < 1.35) {
+        this.enterZone('town');
+      }
+      return;
+    }
+    if (this.zone === 'town') {
+      if (pos.x <= -11.9 && Math.abs(pos.z - 1.0) < 1.35) {
+        this.enterZone('island');
+      } else if (pos.x >= 12.4 && Math.abs(pos.z - 1.0) < 1.35) {
+        this.enterZone('plaza');
+      } else if (pos.z >= 8.2 && Math.abs(pos.x) < 1.35) {
+        this.enterZone('beach');
+      } else if (pos.z <= -6.85 && Math.abs(pos.x) < 1.15) {
+        this.enterZone('mine');
+      } else if (pos.z >= 9.4 && Math.abs(pos.x - -7.0) < 1.05) {
+        this.enterZone('reef');
+      }
+      return;
+    }
+    if (this.zone === 'plaza') {
+      if (pos.x <= -10.4 && Math.abs(pos.z - 0.8) < 1.35) {
+        this.enterZone('town');
+      }
+      return;
+    }
+    if (this.zone === 'beach') {
+      if (pos.z <= -6.55 && Math.abs(pos.x) < 1.35) {
+        this.enterZone('town');
+      }
+      return;
+    }
+    if (this.zone === 'mine') {
+      if (Math.hypot(pos.x - MINE_POIS.exitLadder.x, pos.z - MINE_POIS.exitLadder.z) < 1.08) {
+        this.enterZone('town');
+      } else if (
+        this.state.mineFloor < 5 &&
+        Math.hypot(pos.x - MINE_POIS.downLadder.x, pos.z - MINE_POIS.downLadder.z) < 1.12
+      ) {
+        this.descendMineFloor();
+      }
+      return;
+    }
+    if (this.zone === 'reef') {
+      if (Math.hypot(pos.x - REEF_POIS.surfaceBuoy.x, pos.z - REEF_POIS.surfaceBuoy.z) < 1.12) {
+        this.enterZone('town');
+      }
+      return;
+    }
+    if (this.zone === 'home_interior') {
+      if (pos.z >= 2.85 && Math.abs(pos.x) < 0.95) {
+        this.enterZone('island');
+      }
+      return;
+    }
+    if (
+      this.zone === 'sari_interior' ||
+      this.zone === 'budi_interior' ||
+      this.zone === 'cafe_interior' ||
+      this.zone === 'maya_interior'
+    ) {
+      if (pos.z >= 2.65 && Math.abs(pos.x) < 0.95) {
+        this.enterZone('town');
+      }
+    }
   }
 
   private updateClock(dt: number): void {
