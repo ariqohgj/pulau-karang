@@ -42,155 +42,155 @@ interface GradeSettings {
 }
 
 const GRADE_PRESETS: Record<GradeMood, GradeSettings> = {
-  // Crisp sunny Coral Island / Animal Crossing spring day
+  // Rich, juicy Coral Island / Nintendo Switch spring sunshine (lush yet airy, zero chalky washout!)
   semi_day: {
-    bloomStrength: 0.28,
-    bloomRadius: 0.55,
-    bloomThreshold: 0.96,
-    vibrance: 0.16,
-    saturation: 1.05,
-    contrast: 1.045,
-    brightness: 0.012,
-    warmth: 0.025,
-    tint: 0.008,
-    vignette: 0.11,
-    shadowTint: [0.96, 1.0, 1.04],
-    highlightTint: [1.03, 1.01, 0.97],
-  },
-  // Radiant golden-turquoise high summer
-  panas_day: {
-    bloomStrength: 0.33,
-    bloomRadius: 0.58,
-    bloomThreshold: 0.95,
-    vibrance: 0.2,
-    saturation: 1.07,
-    contrast: 1.06,
-    brightness: 0.016,
-    warmth: 0.04,
-    tint: -0.005,
+    bloomStrength: 0.25,
+    bloomRadius: 0.48,
+    bloomThreshold: 0.98,
+    vibrance: 0.24,
+    saturation: 1.13,
+    contrast: 1.09,
+    brightness: -0.005,
+    warmth: 0.03,
+    tint: 0.004,
     vignette: 0.1,
-    shadowTint: [0.94, 1.01, 1.05],
-    highlightTint: [1.05, 1.02, 0.95],
+    shadowTint: [0.93, 0.97, 1.05],
+    highlightTint: [1.06, 1.02, 0.93],
   },
-  // Cozy amber autumn honey glow
+  // Radiant deep turquoise & golden high summer
+  panas_day: {
+    bloomStrength: 0.28,
+    bloomRadius: 0.5,
+    bloomThreshold: 0.98,
+    vibrance: 0.27,
+    saturation: 1.15,
+    contrast: 1.1,
+    brightness: -0.004,
+    warmth: 0.042,
+    tint: -0.004,
+    vignette: 0.1,
+    shadowTint: [0.91, 0.98, 1.06],
+    highlightTint: [1.07, 1.03, 0.91],
+  },
+  // Cozy rich amber-maple autumn glow
   gugur_day: {
-    bloomStrength: 0.34,
-    bloomRadius: 0.6,
-    bloomThreshold: 0.92,
-    vibrance: 0.18,
-    saturation: 1.06,
-    contrast: 1.055,
-    brightness: 0.01,
-    warmth: 0.075,
-    tint: 0.015,
-    vignette: 0.14,
-    shadowTint: [0.98, 0.97, 1.03],
-    highlightTint: [1.06, 1.0, 0.93],
+    bloomStrength: 0.3,
+    bloomRadius: 0.54,
+    bloomThreshold: 0.94,
+    vibrance: 0.25,
+    saturation: 1.14,
+    contrast: 1.09,
+    brightness: -0.005,
+    warmth: 0.08,
+    tint: 0.014,
+    vignette: 0.12,
+    shadowTint: [0.95, 0.95, 1.04],
+    highlightTint: [1.08, 1.01, 0.9],
   },
-  // Soft Ghibli rainy coastal teal
+  // Crisp Ghibli rainy coastal teal (still richly colored, never grey!)
   hujan_day: {
-    bloomStrength: 0.35,
-    bloomRadius: 0.62,
-    bloomThreshold: 0.85,
-    vibrance: 0.11,
-    saturation: 0.98,
-    contrast: 1.03,
-    brightness: 0.005,
-    warmth: -0.03,
-    tint: 0.015,
-    vignette: 0.15,
-    shadowTint: [0.95, 1.0, 1.06],
-    highlightTint: [1.0, 1.02, 1.03],
-  },
-  // Dreamy peach-apricot sunset with glowing warm streetlamps
-  sunset: {
-    bloomStrength: 0.46,
-    bloomRadius: 0.65,
-    bloomThreshold: 0.78,
-    vibrance: 0.21,
-    saturation: 1.08,
-    contrast: 1.06,
-    brightness: 0.01,
-    warmth: 0.095,
-    tint: 0.032,
-    vignette: 0.16,
-    shadowTint: [0.99, 0.94, 1.06],
-    highlightTint: [1.08, 0.99, 0.9],
-  },
-  // Cozy sapphire starry night with dreamy amber lantern halos
-  night: {
-    bloomStrength: 0.56,
-    bloomRadius: 0.68,
-    bloomThreshold: 0.66,
-    vibrance: 0.15,
-    saturation: 1.05,
-    contrast: 1.06,
-    brightness: 0.015,
-    warmth: -0.035,
-    tint: 0.018,
-    vignette: 0.2,
-    shadowTint: [0.94, 0.97, 1.08],
-    highlightTint: [1.07, 1.01, 0.92],
-  },
-  // Warm cottage & shop interior diorama
-  interior: {
     bloomStrength: 0.34,
     bloomRadius: 0.56,
-    bloomThreshold: 0.84,
-    vibrance: 0.14,
-    saturation: 1.04,
-    contrast: 1.045,
-    brightness: 0.014,
-    warmth: 0.055,
+    bloomThreshold: 0.86,
+    vibrance: 0.24,
+    saturation: 1.12,
+    contrast: 1.1,
+    brightness: -0.012,
+    warmth: -0.032,
+    tint: 0.016,
+    vignette: 0.16,
+    shadowTint: [0.9, 0.98, 1.08],
+    highlightTint: [1.0, 1.03, 1.04],
+  },
+  // Dreamy peach-apricot golden hour with warm glowing streetlamps
+  sunset: {
+    bloomStrength: 0.44,
+    bloomRadius: 0.6,
+    bloomThreshold: 0.78,
+    vibrance: 0.34,
+    saturation: 1.22,
+    contrast: 1.13,
+    brightness: -0.014,
+    warmth: 0.11,
+    tint: 0.035,
+    vignette: 0.17,
+    shadowTint: [0.96, 0.9, 1.08],
+    highlightTint: [1.1, 0.99, 0.87],
+  },
+  // Deep sapphire starry night with vivid amber lantern halos
+  night: {
+    bloomStrength: 0.54,
+    bloomRadius: 0.64,
+    bloomThreshold: 0.66,
+    vibrance: 0.24,
+    saturation: 1.16,
+    contrast: 1.12,
+    brightness: -0.008,
+    warmth: -0.035,
+    tint: 0.018,
+    vignette: 0.21,
+    shadowTint: [0.9, 0.95, 1.1],
+    highlightTint: [1.08, 1.02, 0.9],
+  },
+  // Warm cozy cottage & shop interior diorama
+  interior: {
+    bloomStrength: 0.32,
+    bloomRadius: 0.52,
+    bloomThreshold: 0.86,
+    vibrance: 0.26,
+    saturation: 1.16,
+    contrast: 1.11,
+    brightness: -0.012,
+    warmth: 0.06,
     tint: 0.01,
     vignette: 0.18,
-    shadowTint: [0.98, 0.97, 1.02],
-    highlightTint: [1.05, 1.01, 0.95],
+    shadowTint: [0.94, 0.94, 1.02],
+    highlightTint: [1.06, 1.02, 0.93],
   },
   // Crystal cavern with popping cyan crystal & warm torch bloom
   mine: {
-    bloomStrength: 0.62,
-    bloomRadius: 0.64,
+    bloomStrength: 0.6,
+    bloomRadius: 0.62,
     bloomThreshold: 0.68,
-    vibrance: 0.18,
-    saturation: 1.06,
-    contrast: 1.07,
-    brightness: 0.016,
+    vibrance: 0.28,
+    saturation: 1.18,
+    contrast: 1.14,
+    brightness: -0.01,
     warmth: -0.015,
     tint: 0.01,
     vignette: 0.22,
-    shadowTint: [0.93, 0.97, 1.07],
-    highlightTint: [1.04, 1.02, 0.98],
+    shadowTint: [0.89, 0.95, 1.08],
+    highlightTint: [1.05, 1.03, 0.97],
   },
-  // Crystal sunlit turquoise underwater reef
+  // Rich sunlit turquoise underwater coral reef
   reef: {
-    bloomStrength: 0.5,
-    bloomRadius: 0.66,
+    bloomStrength: 0.48,
+    bloomRadius: 0.62,
     bloomThreshold: 0.74,
-    vibrance: 0.22,
-    saturation: 1.08,
-    contrast: 1.05,
-    brightness: 0.015,
-    warmth: -0.045,
+    vibrance: 0.34,
+    saturation: 1.22,
+    contrast: 1.12,
+    brightness: -0.01,
+    warmth: -0.048,
     tint: -0.012,
     vignette: 0.17,
-    shadowTint: [0.9, 1.01, 1.08],
-    highlightTint: [0.98, 1.05, 1.04],
+    shadowTint: [0.86, 1.0, 1.1],
+    highlightTint: [0.97, 1.06, 1.05],
   },
 };
 
 const CozyColorGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uVibrance: { value: 0.16 },
-    uSaturation: { value: 1.05 },
-    uContrast: { value: 1.045 },
-    uBrightness: { value: 0.012 },
-    uWarmth: { value: 0.025 },
-    uTint: { value: 0.008 },
-    uVignette: { value: 0.11 },
-    uShadowTint: { value: new THREE.Vector3(0.96, 1.0, 1.04) },
-    uHighlightTint: { value: new THREE.Vector3(1.03, 1.01, 0.97) },
+    uVibrance: { value: 0.24 },
+    uSaturation: { value: 1.13 },
+    uContrast: { value: 1.09 },
+    uBrightness: { value: -0.005 },
+    uWarmth: { value: 0.03 },
+    uTint: { value: 0.004 },
+    uVignette: { value: 0.1 },
+    uShadowTint: { value: new THREE.Vector3(0.93, 0.97, 1.05) },
+    uHighlightTint: { value: new THREE.Vector3(1.06, 1.02, 0.93) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -216,35 +216,38 @@ const CozyColorGradeShader = {
       vec4 texel = texture2D(tDiffuse, vUv);
       vec3 col = texel.rgb;
 
-      // 1. Subtle painterly split-tone (cool/aqua shadow harmony + warm sunlit highlights)
+      // 1. Subtle midtone gamma pull so ACESFilmic daylight stays solid, lush & non-chalky
+      col = pow(max(col, vec3(0.0001)), vec3(1.03));
+
+      // 2. Painterly split-tone (cool/aqua shadow harmony + warm sunlit highlights)
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      float shadowMask = smoothstep(0.55, 0.05, luma);
-      float highMask = smoothstep(0.42, 0.95, luma);
+      float shadowMask = smoothstep(0.55, 0.06, luma);
+      float highMask = smoothstep(0.45, 0.94, luma);
       col *= mix(vec3(1.0), uShadowTint, shadowMask * 0.65);
-      col *= mix(vec3(1.0), uHighlightTint, highMask * 0.65);
+      col *= mix(vec3(1.0), uHighlightTint, highMask * 0.68);
 
-      // 2. White-balance temperature & tint
-      col.r += uWarmth * 0.24;
+      // 3. White-balance temperature & tint
+      col.r += uWarmth * 0.22;
       col.b -= uWarmth * 0.22;
-      col.g += uTint * 0.12;
+      col.g += uTint * 0.1;
 
-      // 3. Smart cartoon vibrance (boosts muted hues without clipping vivid reds/skin tones)
+      // 4. Smart cartoon vibrance + saturation (rich tropical greens, ocean & terracotta without neon clipping)
       float maxC = max(col.r, max(col.g, col.b));
       float minC = min(col.r, min(col.g, col.b));
       float curSat = maxC - minC;
-      float vibAmt = uVibrance * (1.0 - smoothstep(0.15, 0.85, curSat));
+      float vibAmt = uVibrance * (1.0 - smoothstep(0.25, 0.92, curSat));
       float luma2 = dot(col, vec3(0.299, 0.587, 0.114));
       col = mix(vec3(luma2), col, uSaturation + vibAmt);
 
-      // 4. Clean S-curve contrast & brightness lift (keeps cartoon diorama bright & punchy)
+      // 5. Punchy S-curve contrast & clean black-point grounding
       col = (col - 0.5) * uContrast + 0.5 + uBrightness;
       vec3 sCurve = col * col * (3.0 - 2.0 * clamp(col, 0.0, 1.0));
-      col = mix(col, sCurve, 0.08);
+      col = mix(col, sCurve, 0.11);
 
-      // 5. Ultra-soft storybook vignette framing edges gently
+      // 6. Gentle storybook vignette framing edges
       vec2 centered = (vUv - 0.5) * vec2(1.18, 1.0);
       float dist = dot(centered, centered);
-      float vig = 1.0 - smoothstep(0.24, 0.88, dist) * uVignette;
+      float vig = 1.0 - smoothstep(0.26, 0.88, dist) * uVignette;
       col *= vig;
 
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), texel.a);

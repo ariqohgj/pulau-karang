@@ -247,21 +247,21 @@ export class GameEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.toneMappingExposure = 0.98;
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0xbfeeff, 0.011);
+    this.scene.fog = new THREE.FogExp2(0x9ee3ff, 0.0042);
     this.scene.environment = createStylizedEnvMap(this.renderer);
-    this.scene.environmentIntensity = 0.72;
+    this.scene.environmentIntensity = 0.46;
 
     this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 160);
     this.camera.position.set(0, 12.5, 17.5);
     this.postProcess = new PostProcessPipeline(this.renderer, this.scene, this.camera);
 
-    this.hemiLight = new THREE.HemisphereLight(0xc2f0ff, 0x7aa95d, 0.9);
+    this.hemiLight = new THREE.HemisphereLight(0xc2f0ff, 0x6fa154, 0.56);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff4d6, 1.55);
+    this.sunLight = new THREE.DirectionalLight(0xfff1cc, 1.3);
     this.sunLight.position.set(14, 22, 12);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
@@ -2748,16 +2748,18 @@ export class GameEngine {
   }
 
   private updateAtmosphere(): void {
+    const fog = this.scene.fog as THREE.FogExp2;
     if (this.isInteriorZone()) {
       this.world.skyUniforms.topColor.value.set(0x2d241e);
       this.world.skyUniforms.bottomColor.value.set(0x47382d);
-      this.sunLight.color.set(0xfff1d6);
-      this.sunLight.intensity = 1.1;
-      this.hemiLight.color.set(0xffe8c2);
-      this.hemiLight.groundColor.set(0x6b5340);
-      this.hemiLight.intensity = 0.95;
-      this.scene.environmentIntensity = 0.48;
-      (this.scene.fog as THREE.FogExp2).color.set(0x362b23);
+      this.sunLight.color.set(0xffe8c2);
+      this.sunLight.intensity = 0.92;
+      this.hemiLight.color.set(0xffe4b8);
+      this.hemiLight.groundColor.set(0x5c4230);
+      this.hemiLight.intensity = 0.52;
+      this.scene.environmentIntensity = 0.34;
+      fog.color.set(0x362b23);
+      fog.density = 0.005;
       this.rainPoints.visible = false;
       this.world.seasonParticles.visible = false;
       (this.world.fireflies.material as THREE.PointsMaterial).opacity = 0;
@@ -2769,12 +2771,13 @@ export class GameEngine {
       this.world.skyUniforms.topColor.value.set(0x1b2436);
       this.world.skyUniforms.bottomColor.value.set(0x32425e);
       this.sunLight.color.set(0x9fc8f5);
-      this.sunLight.intensity = 0.92;
-      this.hemiLight.color.set(0x8bb2db);
-      this.hemiLight.groundColor.set(0x3c4352);
-      this.hemiLight.intensity = 0.95;
-      this.scene.environmentIntensity = 0.36;
-      (this.scene.fog as THREE.FogExp2).color.set(0x253042);
+      this.sunLight.intensity = 0.8;
+      this.hemiLight.color.set(0x7ca6d4);
+      this.hemiLight.groundColor.set(0x2f3644);
+      this.hemiLight.intensity = 0.55;
+      this.scene.environmentIntensity = 0.28;
+      fog.color.set(0x1f2a3c);
+      fog.density = 0.011;
       this.rainPoints.visible = false;
       this.world.seasonParticles.visible = false;
       (this.world.fireflies.material as THREE.PointsMaterial).opacity = 0;
@@ -2783,15 +2786,16 @@ export class GameEngine {
     }
 
     if (this.zone === 'reef') {
-      this.world.skyUniforms.topColor.value.set(0x0c638c);
-      this.world.skyUniforms.bottomColor.value.set(0x3ad1d9);
-      this.sunLight.color.set(0x9ef9ff);
-      this.sunLight.intensity = 1.25;
-      this.hemiLight.color.set(0x7beeff);
-      this.hemiLight.groundColor.set(0x1e6c78);
-      this.hemiLight.intensity = 1.1;
-      this.scene.environmentIntensity = 0.62;
-      (this.scene.fog as THREE.FogExp2).color.set(0x219eb5);
+      this.world.skyUniforms.topColor.value.set(0x0a5b82);
+      this.world.skyUniforms.bottomColor.value.set(0x2ec4d4);
+      this.sunLight.color.set(0x8cf4ff);
+      this.sunLight.intensity = 1.08;
+      this.hemiLight.color.set(0x6be8ff);
+      this.hemiLight.groundColor.set(0x165a68);
+      this.hemiLight.intensity = 0.68;
+      this.scene.environmentIntensity = 0.42;
+      fog.color.set(0x178ca8);
+      fog.density = 0.01;
       this.rainPoints.visible = false;
       this.world.seasonParticles.visible = false;
       (this.world.fireflies.material as THREE.PointsMaterial).opacity = 0;
@@ -2803,71 +2807,72 @@ export class GameEngine {
     const season = getSeasonName(this.state.day);
     const rainy = this.state.weather === 'rainy';
 
-    // Per-season Coral Island-style daytime color palettes!
-    let topHex = 0x46b3e8;
-    let botHex = 0xcff6ff;
-    let sunHex = 0xfff5dc;
-    let fogHex = 0xc3eeff;
+    // Rich, saturated Coral Island / Nintendo tropical daytime palettes!
+    let topHex = 0x2da6e6;
+    let botHex = 0xb5efff;
+    let sunHex = 0xfff1cc;
+    let fogHex = 0xa2e6ff;
     let hemiSkyHex = 0xc2f0ff;
-    let hemiGroundHex = 0x7aa95d;
+    let hemiGroundHex = 0x6fa154;
     let grassHex = 0xffffff;
     let sandHex = 0xffffff;
-    let leafHex = 0x3fa84e;
-    let waterHex = 0x2ec8de;
-    let particleHex = 0xffb7ca;
-    let particleOpacity = 0.78;
+    let leafHex = 0x2ea13e;
+    let waterHex = 0x16b7d6;
+    let particleHex = 0xffa6be;
+    let particleOpacity = 0.8;
     let particleSize = 0.23;
 
     if (season === 'Panas') {
-      topHex = 0x2ea8f0;
-      botHex = 0xdffbff;
-      sunHex = 0xfff0c2;
-      fogHex = 0xbef0ff;
-      hemiSkyHex = 0xd0f7ff;
-      hemiGroundHex = 0x8cc061;
-      grassHex = 0xf4ffcf;
-      sandHex = 0xfff4d6;
-      leafHex = 0x329c45;
-      waterHex = 0x1fcce0;
-      particleHex = 0xffe985;
-      particleOpacity = 0.62;
+      topHex = 0x1d99eb;
+      botHex = 0xc6f6ff;
+      sunHex = 0xffebad;
+      fogHex = 0x9ce6ff;
+      hemiSkyHex = 0xc8f6ff;
+      hemiGroundHex = 0x76b050;
+      grassHex = 0xf4ffc2;
+      sandHex = 0xfff0c4;
+      leafHex = 0x249438;
+      waterHex = 0x0ec0e3;
+      particleHex = 0xffe46b;
+      particleOpacity = 0.65;
       particleSize = 0.19;
     } else if (season === 'Gugur') {
-      topHex = 0x5c8fc9;
-      botHex = 0xffe0b5;
-      sunHex = 0xffd7a1;
-      fogHex = 0xf5d4b0;
-      hemiSkyHex = 0xffe4bd;
-      hemiGroundHex = 0xa88a50;
-      grassHex = 0xf2d99b;
-      sandHex = 0xfce6bf;
-      leafHex = 0xc97b36;
-      waterHex = 0x3aa3b5;
-      particleHex = 0xff944d;
-      particleOpacity = 0.85;
+      topHex = 0x4a80c2;
+      botHex = 0xffd59e;
+      sunHex = 0xffcf8c;
+      fogHex = 0xf0c796;
+      hemiSkyHex = 0xffdeb0;
+      hemiGroundHex = 0x9c7b42;
+      grassHex = 0xf2cf85;
+      sandHex = 0xfae0ad;
+      leafHex = 0xc96924;
+      waterHex = 0x2996ad;
+      particleHex = 0xff8533;
+      particleOpacity = 0.88;
       particleSize = 0.26;
     } else if (season === 'Hujan') {
-      topHex = 0x4f748f;
-      botHex = 0xaec9d4;
-      sunHex = 0xdbeaf5;
-      fogHex = 0xa0bbc7;
-      hemiSkyHex = 0xa8c8d9;
-      hemiGroundHex = 0x5c8a6b;
-      grassHex = 0xcfe8d5;
-      sandHex = 0xe3e8e6;
-      leafHex = 0x3b7a5a;
-      waterHex = 0x2b95ab;
-      particleHex = 0xc4ecff;
-      particleOpacity = 0.55;
+      topHex = 0x436a87;
+      botHex = 0x9ec0ce;
+      sunHex = 0xd2e6f2;
+      fogHex = 0x8fb2c2;
+      hemiSkyHex = 0x9ac2d6;
+      hemiGroundHex = 0x508562;
+      grassHex = 0xc4e6cd;
+      sandHex = 0xdce3e0;
+      leafHex = 0x2a734f;
+      waterHex = 0x1d88a3;
+      particleHex = 0xb8e8ff;
+      particleOpacity = 0.58;
       particleSize = 0.18;
     }
 
     const top = new THREE.Color(topHex);
     const bottom = new THREE.Color(botHex);
     const sunCol = new THREE.Color(sunHex);
-    let sunInt = season === 'Panas' ? 1.72 : season === 'Hujan' ? 1.15 : 1.56;
-    let hemiInt = season === 'Hujan' ? 0.82 : 0.92;
-    let envInt = season === 'Panas' ? 0.78 : season === 'Hujan' ? 0.56 : 0.72;
+    let sunInt = season === 'Panas' ? 1.4 : season === 'Hujan' ? 0.98 : 1.3;
+    let hemiInt = season === 'Hujan' ? 0.52 : 0.56;
+    let envInt = season === 'Panas' ? 0.5 : season === 'Hujan' ? 0.4 : 0.46;
+    let fogDensity = season === 'Hujan' ? 0.0072 : 0.0042;
     const fogCol = new THREE.Color(fogHex);
     let lanternInt = 0.18;
     let fireflyOpacity = 0;
@@ -2876,36 +2881,39 @@ export class GameEngine {
 
     if (h >= 16.5 && h < 19.5) {
       const t = (h - 16.5) / 3.0;
-      top.lerp(new THREE.Color(0x5264a8), t);
-      bottom.lerp(new THREE.Color(0xffb380), t);
-      sunCol.lerp(new THREE.Color(0xffa968), t);
-      sunInt = THREE.MathUtils.lerp(sunInt, 0.98, t);
-      hemiInt = THREE.MathUtils.lerp(hemiInt, 0.6, t);
-      envInt = THREE.MathUtils.lerp(envInt, 0.48, t);
-      fogCol.lerp(new THREE.Color(0xf7c19e), t);
-      lanternInt = THREE.MathUtils.lerp(0.25, 1.55, t);
-      fireflyOpacity = t * 0.7;
+      top.lerp(new THREE.Color(0x4a5aa3), t);
+      bottom.lerp(new THREE.Color(0xffa469), t);
+      sunCol.lerp(new THREE.Color(0xff9b54), t);
+      sunInt = THREE.MathUtils.lerp(sunInt, 0.88, t);
+      hemiInt = THREE.MathUtils.lerp(hemiInt, 0.36, t);
+      envInt = THREE.MathUtils.lerp(envInt, 0.34, t);
+      fogDensity = THREE.MathUtils.lerp(fogDensity, 0.006, t);
+      fogCol.lerp(new THREE.Color(0xf2b185), t);
+      lanternInt = THREE.MathUtils.lerp(0.25, 1.65, t);
+      fireflyOpacity = t * 0.72;
       mood = 'sunset';
     } else if (h >= 19.5 || h < 5.5) {
-      top.set(0x182b52);
-      bottom.set(0x354d7c);
-      sunCol.set(0x9fb8ff);
-      sunInt = 0.44;
-      hemiInt = 0.45;
-      envInt = 0.28;
-      fogCol.set(0x23375d);
-      lanternInt = 2.05;
-      fireflyOpacity = 0.92;
+      top.set(0x14264d);
+      bottom.set(0x2d4575);
+      sunCol.set(0x8faeff);
+      sunInt = 0.42;
+      hemiInt = 0.32;
+      envInt = 0.22;
+      fogDensity = 0.0068;
+      fogCol.set(0x1d3157);
+      lanternInt = 2.15;
+      fireflyOpacity = 0.94;
       mood = 'night';
     } else if (rainy) {
-      top.lerp(new THREE.Color(0x5d8299), 0.72);
-      bottom.lerp(new THREE.Color(0xadc6d1), 0.72);
-      sunCol.lerp(new THREE.Color(0xd7e8f0), 0.7);
-      sunInt = 0.92;
-      hemiInt = 0.78;
-      envInt = 0.52;
-      fogCol.lerp(new THREE.Color(0xa9c3d0), 0.75);
-      lanternInt = 0.95;
+      top.lerp(new THREE.Color(0x4f7690), 0.72);
+      bottom.lerp(new THREE.Color(0x9ab9c7), 0.72);
+      sunCol.lerp(new THREE.Color(0xcde2ed), 0.7);
+      sunInt = 0.82;
+      hemiInt = 0.46;
+      envInt = 0.35;
+      fogDensity = 0.0085;
+      fogCol.lerp(new THREE.Color(0x96b4c4), 0.75);
+      lanternInt = 1.0;
       mood = 'hujan_day';
     }
 
@@ -2919,7 +2927,8 @@ export class GameEngine {
     this.hemiLight.groundColor.set(hemiGroundHex);
     this.hemiLight.intensity = hemiInt;
     this.scene.environmentIntensity = envInt;
-    (this.scene.fog as THREE.FogExp2).color.copy(fogCol);
+    fog.color.copy(fogCol);
+    fog.density = fogDensity;
 
     // Apply seasonal tint to grass, sand, ocean, and foliage in BOTH island & town
     this.world.grassMat.color.set(grassHex);

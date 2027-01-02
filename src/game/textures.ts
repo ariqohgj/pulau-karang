@@ -239,9 +239,9 @@ export function createTextures(): TextureBundle {
         const n = tileFbm(x / 256, y / 256, 4, 11, 3);
         // Quantize slightly into soft painterly bands for a cozy cartoon grass look!
         const band = Math.round(n * 5) / 5 * 0.55 + n * 0.45;
-        const r = Math.round(92 + band * 44);
-        const grn = Math.round(176 + band * 42);
-        const b = Math.round(76 + band * 34);
+        const r = Math.round(56 + band * 36);
+        const grn = Math.round(148 + band * 40);
+        const b = Math.round(44 + band * 26);
         const idx = (y * 256 + x) * 4;
         img.data[idx] = r;
         img.data[idx + 1] = grn;
@@ -270,7 +270,7 @@ export function createTextures(): TextureBundle {
       const lean = (rng() - 0.5) * 5;
       for (const ox of [-256, 0, 256]) {
         for (const oy of [-256, 0, 256]) {
-          g.strokeStyle = light ? '#95e676' : '#57ab4b';
+          g.strokeStyle = light ? '#78d957' : '#3a8f34';
           g.lineWidth = 2.2;
           g.lineCap = 'round';
           g.beginPath();
@@ -293,7 +293,7 @@ export function createTextures(): TextureBundle {
   const grassNormal = heightToNormalTexture(ghc, 0.9, 5, 5);
   const grassRough = finalizeLinearTexture(grc, 5, 5);
 
-  // 2. Soft Golden Coral Sand (sculpted wind ripples + subtle mica roughness)
+  // 2. Warm Golden Coral Sand (sculpted wind ripples + subtle mica roughness)
   const [sc, s] = makeCanvas(256);
   const [shc, sh] = makeCanvas(256);
   const [src, sr] = makeCanvas(256);
@@ -310,9 +310,9 @@ export function createTextures(): TextureBundle {
         const grain = tileNoise(u, v, 32, 27);
         const h = ripple * 0.78 + grain * 0.22;
         const idx = (y * 256 + x) * 4;
-        simg.data[idx] = Math.round(234 + h * 18);
-        simg.data[idx + 1] = Math.round(204 + h * 22);
-        simg.data[idx + 2] = Math.round(148 + h * 24);
+        simg.data[idx] = Math.round(224 + h * 22);
+        simg.data[idx + 1] = Math.round(182 + h * 24);
+        simg.data[idx + 2] = Math.round(108 + h * 24);
         simg.data[idx + 3] = 255;
 
         const hv = Math.round(60 + h * 160);
@@ -333,18 +333,18 @@ export function createTextures(): TextureBundle {
   const sandNormal = heightToNormalTexture(shc, 1.05, 6, 6);
   const sandRough = finalizeLinearTexture(src, 6, 6);
 
-  // 3. Plot grass patch (cozy framed tile)
+  // 3. Plot grass patch (rich cozy framed tile)
   const [pgc, pg] = makeCanvas(128);
   {
     const rng = mulberry32(33);
-    pg.fillStyle = '#6fc55f';
+    pg.fillStyle = '#4fb043';
     pg.fillRect(0, 0, 128, 128);
-    pg.fillStyle = 'rgba(146, 224, 112, 0.36)';
+    pg.fillStyle = 'rgba(116, 208, 86, 0.34)';
     pg.beginPath();
     pg.roundRect(7, 7, 114, 114, 12);
     pg.fill();
     for (let i = 0; i < 42; i++) {
-      pg.fillStyle = i % 2 === 0 ? '#5cb04e' : '#96df75';
+      pg.fillStyle = i % 2 === 0 ? '#3b9234' : '#79cf5a';
       pg.beginPath();
       pg.arc(12 + rng() * 104, 12 + rng() * 104, 2 + rng() * 3.2, 0, Math.PI * 2);
       pg.fill();
@@ -396,12 +396,12 @@ export function createTextures(): TextureBundle {
     }
     return finalizeColorTexture(dc, 1, 1);
   };
-  const soilDry = makeSoil([198, 140, 92], [134, 86, 50], true);
-  const soilWet = makeSoil([132, 84, 54], [74, 42, 24], false);
+  const soilDry = makeSoil([182, 118, 68], [116, 68, 36], true);
+  const soilWet = makeSoil([112, 66, 38], [58, 30, 16], false);
   const soilNormal = heightToNormalTexture(soilHc, 2.2, 1, 1);
   const soilWetRough = finalizeLinearTexture(soilWrc, 1, 1);
 
-  // 5. Shimmering Stylized Turquoise Ocean (Cartoon Caustic Web + Smooth Wave Normal)
+  // 5. Deep Shimmering Stylized Turquoise Ocean (Cartoon Caustic Web + Smooth Wave Normal)
   const [wc, w] = makeCanvas(256);
   const [whc, wh] = makeCanvas(256);
   {
@@ -417,9 +417,9 @@ export function createTextures(): TextureBundle {
         // Bright stylized cartoon caustic ridge where wave & noise align
         const caustic = Math.max(0, 1 - Math.abs(n2 - 0.52) * 14);
         const idx = (y * 256 + x) * 4;
-        wimg.data[idx] = Math.min(255, Math.round(32 + wave * 24 + caustic * 150));
-        wimg.data[idx + 1] = Math.min(255, Math.round(176 + wave * 32 + caustic * 72));
-        wimg.data[idx + 2] = Math.min(255, Math.round(202 + wave * 26 + caustic * 52));
+        wimg.data[idx] = Math.min(255, Math.round(12 + wave * 18 + caustic * 135));
+        wimg.data[idx + 1] = Math.min(255, Math.round(146 + wave * 34 + caustic * 88));
+        wimg.data[idx + 2] = Math.min(255, Math.round(186 + wave * 30 + caustic * 66));
         wimg.data[idx + 3] = 255;
 
         const hv = Math.round(55 + (n1 * 0.65 + wave * 0.35) * 165);
@@ -433,7 +433,7 @@ export function createTextures(): TextureBundle {
   const water = finalizeColorTexture(wc, 10, 10);
   const waterNormal = heightToNormalTexture(whc, 1.35, 10, 10);
 
-  // 6. Carved Coastal Cedar Wood Planks (Albedo + Beveled Plank Normal + Satin Grain Roughness)
+  // 6. Carved Coastal Cedar Wood Planks (Rich Warm Honey-Cedar + Beveled Normal)
   const [woc, wo] = makeCanvas(256);
   const [wohc, woh] = makeCanvas(256);
   const [worc, wor] = makeCanvas(256);
@@ -457,9 +457,9 @@ export function createTextures(): TextureBundle {
         const gSoft = grain * 0.65 + tileNoise(u, v, 8, 77) * 0.35;
         const seam = bevel < 0.35 ? 0.55 : 0.85 + bevel * 0.15;
         const idx = (y * 256 + x) * 4;
-        img.data[idx] = Math.round((176 + toneShift + gSoft * 26) * seam);
-        img.data[idx + 1] = Math.round((122 + toneShift * 0.7 + gSoft * 20) * seam);
-        img.data[idx + 2] = Math.round((76 + toneShift * 0.5 + gSoft * 14) * seam);
+        img.data[idx] = Math.round((164 + toneShift + gSoft * 26) * seam);
+        img.data[idx + 1] = Math.round((104 + toneShift * 0.7 + gSoft * 20) * seam);
+        img.data[idx + 2] = Math.round((56 + toneShift * 0.5 + gSoft * 14) * seam);
         img.data[idx + 3] = 255;
 
         const hv = Math.round((25 + bevel * 175) + gSoft * 35);
