@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createBeveledBoxGeometry, createOrganicRockGeometry, makeCartoonStoneMat } from './meshKit';
+import type { TextureBundle } from './textures';
 import type { MineNodeState, ReefNodeState } from './types';
 
 export const MINE_POIS = {
@@ -57,45 +59,68 @@ export function buildMineNodesForFloor(floor: number): MineNodeState[] {
   return nodes;
 }
 
-export function buildMineNodeMesh(node: MineNodeState): THREE.Group {
+export function buildMineNodeMesh(node: MineNodeState, textures?: TextureBundle): THREE.Group {
   const g = new THREE.Group();
   g.position.set(node.x, 0, node.z);
 
-  const rockColor = node.kind === 'rock' ? 0x6f7a85 : node.kind === 'iron' ? 0x5d6772 : node.kind === 'gold' ? 0x626570 : 0x455873;
-  const rockMat = new THREE.MeshStandardMaterial({ color: rockColor, roughness: 0.88 });
-  const base = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 0), rockMat);
-  base.scale.set(1.1, 0.82, 1.0);
+  const rockColor = node.kind === 'rock' ? 0x7a8692 : node.kind === 'iron' ? 0x67727e : node.kind === 'gold' ? 0x6d707c : 0x4e6482;
+  const rockMat = makeCartoonStoneMat(rockColor, textures);
+  const seed = Math.abs(Math.round(node.x * 13 + node.z * 29)) + 7;
+  const base = new THREE.Mesh(createOrganicRockGeometry(0.7, 1, seed, 0.82), rockMat);
+  base.scale.set(1.08, 1.0, 1.0);
   base.position.y = 0.42;
   base.castShadow = true;
   base.receiveShadow = true;
   g.add(base);
 
   if (node.kind === 'iron') {
-    const oreMat = new THREE.MeshStandardMaterial({ color: 0xaab7c4, metalness: 0.65, roughness: 0.32 });
+    const oreMat = new THREE.MeshPhysicalMaterial({
+      color: 0xbac7d4,
+      metalness: 0.86,
+      roughness: 0.22,
+      clearcoat: 0.3,
+    });
     [
       [-0.25, 0.62, 0.25], [0.22, 0.56, -0.15], [0.05, 0.82, 0.1],
     ].forEach(([ox, oy, oz]) => {
       const nugget = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), oreMat);
       nugget.position.set(ox, oy, oz);
+      nugget.rotation.set(ox * 2, oz * 3, 0.3);
       g.add(nugget);
     });
   } else if (node.kind === 'gold') {
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd147, metalness: 0.72, roughness: 0.25, emissive: 0x5a3b00, emissiveIntensity: 0.25 });
+    const goldMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffd54a,
+      metalness: 0.9,
+      roughness: 0.16,
+      clearcoat: 0.4,
+      emissive: 0x5a3b00,
+      emissiveIntensity: 0.22,
+    });
     [
       [-0.22, 0.66, 0.22], [0.24, 0.62, -0.18], [0, 0.88, 0.06],
     ].forEach(([ox, oy, oz]) => {
       const nugget = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), goldMat);
       nugget.position.set(ox, oy, oz);
+      nugget.rotation.set(oz * 2, ox * 2, 0.2);
       g.add(nugget);
     });
   } else if (node.kind === 'crystal') {
-    const crysMat = new THREE.MeshStandardMaterial({ color: 0x62f5e6, emissive: 0x1ca3a8, emissiveIntensity: 0.6, roughness: 0.18 });
+    const crysMat = new THREE.MeshPhysicalMaterial({
+      color: 0x62f5e6,
+      emissive: 0x1ca3a8,
+      emissiveIntensity: 0.72,
+      roughness: 0.1,
+      metalness: 0.12,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.08,
+    });
     [
       [0, 0.85, 0, 0.22, 0.95, 0.1],
       [-0.28, 0.62, 0.18, 0.15, 0.62, -0.35],
       [0.25, 0.58, -0.12, 0.16, 0.58, 0.35],
     ].forEach(([cx, cy, cz, r, h, rz]) => {
-      const shard = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), crysMat);
+      const shard = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), crysMat);
       shard.position.set(cx, cy, cz);
       shard.rotation.z = rz;
       g.add(shard);
@@ -110,36 +135,52 @@ export function buildMineNodeMesh(node: MineNodeState): THREE.Group {
   return g;
 }
 
-export function buildMineZone(): MineZoneRefs {
+export function buildMineZone(textures?: TextureBundle): MineZoneRefs {
   const group = new THREE.Group();
   group.visible = false;
 
-  const floorMat = new THREE.MeshStandardMaterial({ color: 0x454a54, roughness: 0.96 });
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x333944, roughness: 0.94 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8f5d32, roughness: 0.85 });
+  const floorMat = makeCartoonStoneMat(0x525965, textures);
+  const wallMat = makeCartoonStoneMat(0x3f4756, textures);
+  const woodMat = new THREE.MeshStandardMaterial({
+    color: 0x996537,
+    map: textures?.wood ?? null,
+    normalMap: textures?.woodNormal ?? null,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.84,
+  });
 
   // Cave stone floor
-  const floor = new THREE.Mesh(new THREE.CylinderGeometry(9.2, 9.6, 0.6, 20), floorMat);
+  const floor = new THREE.Mesh(new THREE.CylinderGeometry(9.2, 9.6, 0.6, 26), floorMat);
   floor.position.y = -0.3;
   floor.receiveShadow = true;
   group.add(floor);
 
-  // Ring of rocky cave pillars (keep southern camera arc low/open like a diorama cutaway!)
+  // Ring of sculpted organic rocky cave pillars (keep southern camera arc low/open like a diorama cutaway!)
   const crystals: THREE.Mesh[] = [];
-  const crysGlow = new THREE.MeshStandardMaterial({ color: 0x69fff2, emissive: 0x20c4c7, emissiveIntensity: 0.9, roughness: 0.18 });
+  const crysGlow = new THREE.MeshPhysicalMaterial({
+    color: 0x69fff2,
+    emissive: 0x20c4c7,
+    emissiveIntensity: 0.9,
+    roughness: 0.12,
+    clearcoat: 0.9,
+  });
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * Math.PI * 2;
     const sinA = Math.sin(a);
     const dist = 8.4 + (i % 2) * 0.6;
     const isSouthFront = sinA > 0.48;
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(isSouthFront ? 0.95 : 1.85 + (i % 3) * 0.42, 0), wallMat);
+    const rock = new THREE.Mesh(
+      createOrganicRockGeometry(isSouthFront ? 0.95 : 1.85 + (i % 3) * 0.42, 1, 300 + i * 17, isSouthFront ? 0.5 : 1.35),
+      wallMat
+    );
     rock.position.set(Math.cos(a) * dist, isSouthFront ? 0.18 : 1.45, Math.sin(a) * dist);
-    rock.scale.set(1.2, isSouthFront ? 0.45 : 1.5, 1.1);
+    rock.scale.set(1.2, 1.0, 1.1);
     rock.castShadow = true;
+    rock.receiveShadow = true;
     group.add(rock);
 
     if (i % 2 === 0 && !isSouthFront) {
-      const c = new THREE.Mesh(new THREE.ConeGeometry(0.36, 1.25, 5), crysGlow);
+      const c = new THREE.Mesh(new THREE.ConeGeometry(0.36, 1.25, 6), crysGlow);
       c.position.set(Math.cos(a) * (dist - 1.3), 0.85, Math.sin(a) * (dist - 1.3));
       c.rotation.z = (Math.random() - 0.5) * 0.45;
       group.add(c);
@@ -151,17 +192,17 @@ export function buildMineZone(): MineZoneRefs {
   const exitGroup = new THREE.Group();
   exitGroup.position.copy(MINE_POIS.exitLadder);
   [-0.45, 0.45].forEach((lx) => {
-    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.2, 7), woodMat);
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.2, 8), woodMat);
     rail.position.set(lx, 1.5, 0);
     exitGroup.add(rail);
   });
   for (let y = 0.4; y <= 2.6; y += 0.55) {
-    const rung = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.1, 0.12), woodMat);
+    const rung = new THREE.Mesh(createBeveledBoxGeometry(0.95, 0.1, 0.12, 0.02), woodMat);
     rung.position.set(0, y, 0);
     exitGroup.add(rung);
   }
   const exitSign = new THREE.Mesh(
-    new THREE.SphereGeometry(0.24, 10, 10),
+    new THREE.SphereGeometry(0.24, 12, 10),
     new THREE.MeshBasicMaterial({ color: 0xffe478 })
   );
   exitSign.position.set(0, 3.3, 0);
@@ -181,7 +222,7 @@ export function buildMineZone(): MineZoneRefs {
     new THREE.MeshStandardMaterial({ color: 0x161922, roughness: 1 })
   );
   pit.position.y = 0.04;
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.2, 2.15), woodMat);
+  const frame = new THREE.Mesh(createBeveledBoxGeometry(2.15, 0.2, 2.15, 0.03), woodMat);
   frame.position.y = -0.02;
   const downArrow = new THREE.Mesh(
     new THREE.ConeGeometry(0.26, 0.52, 4),
@@ -202,9 +243,9 @@ export function buildMineZone(): MineZoneRefs {
   [
     [-5.8, 2.6, -3.5], [5.8, 2.6, -3.5], [0, 2.8, 4.4],
   ].forEach(([tx, ty, tz]) => {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.1, 6), woodMat);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.1, 8), woodMat);
     post.position.set(tx, ty - 1.2, tz);
-    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), flameMat);
+    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.18, 9, 8), flameMat);
     flame.position.set(tx, ty, tz);
     const light = new THREE.PointLight(0xffad52, 2.1, 14);
     light.position.set(tx, ty + 0.2, tz);
@@ -239,40 +280,46 @@ export function buildReefNodeMesh(node: ReefNodeState): THREE.Group {
   g.position.set(node.x, 0, node.z);
 
   if (node.kind === 'trash') {
-    // Tangle of grey drift net / cans to clean up!
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x5c646b, roughness: 0.9 });
-    const canMat = new THREE.MeshStandardMaterial({ color: 0xc97b63, roughness: 0.55 });
-    const blob = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 0), darkMat);
-    blob.scale.set(1.2, 0.55, 1.0);
+    const canMat = new THREE.MeshPhysicalMaterial({ color: 0xc97b63, metalness: 0.5, roughness: 0.35 });
+    const blob = new THREE.Mesh(createOrganicRockGeometry(0.46, 1, 77, 0.56), darkMat);
+    blob.scale.set(1.2, 1.0, 1.0);
     blob.position.y = 0.22;
-    const can = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.34, 8), canMat);
+    const can = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.34, 9), canMat);
     can.rotation.z = 1.2;
     can.position.set(0.28, 0.18, 0.22);
     g.add(blob, can);
   } else if (node.kind === 'pearl') {
     const shell = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.36, 0.22, 0.18, 10),
-      new THREE.MeshStandardMaterial({ color: 0xffa8c5, roughness: 0.35 })
+      new THREE.CylinderGeometry(0.36, 0.22, 0.18, 12),
+      new THREE.MeshPhysicalMaterial({ color: 0xffa8c5, roughness: 0.24, clearcoat: 0.72 })
     );
     shell.position.y = 0.12;
     const pearl = new THREE.Mesh(
-      new THREE.SphereGeometry(0.17, 12, 10),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x70e4ff, emissiveIntensity: 0.35, roughness: 0.12, metalness: 0.2 })
+      new THREE.SphereGeometry(0.17, 14, 12),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        emissive: 0x70e4ff,
+        emissiveIntensity: 0.35,
+        roughness: 0.08,
+        metalness: 0.16,
+        clearcoat: 1.0,
+      })
     );
     pearl.position.y = 0.28;
     g.add(shell, pearl);
   } else if (node.kind === 'starfish') {
-    const mat = new THREE.MeshStandardMaterial({ color: 0xff6e7f, roughness: 0.5 });
+    const mat = new THREE.MeshPhysicalMaterial({ color: 0xff6e7f, roughness: 0.42, clearcoat: 0.25 });
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
-      const arm = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.44, 5), mat);
+      const arm = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.44, 6), mat);
       arm.rotation.z = -Math.PI / 2;
       arm.rotation.y = a;
       arm.position.set(Math.cos(a) * 0.2, 0.12, -Math.sin(a) * 0.2);
       g.add(arm);
     }
   } else {
-    const kelpMat = new THREE.MeshStandardMaterial({ color: 0x2ec47b, roughness: 0.7, side: THREE.DoubleSide });
+    const kelpMat = new THREE.MeshStandardMaterial({ color: 0x2ec47b, roughness: 0.65, side: THREE.DoubleSide });
     for (let i = 0; i < 3; i++) {
       const blade = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.9 + i * 0.18, 0.04), kelpMat);
       blade.position.set((i - 1) * 0.18, 0.45, (i % 2) * 0.12);
@@ -289,14 +336,20 @@ export function buildReefNodeMesh(node: ReefNodeState): THREE.Group {
   return g;
 }
 
-export function buildReefZone(): ReefZoneRefs {
+export function buildReefZone(textures?: TextureBundle): ReefZoneRefs {
   const group = new THREE.Group();
   group.visible = false;
 
-  // Sandy ocean seabed
+  // Sandy ocean seabed with subtle sand ripple normal map
   const bed = new THREE.Mesh(
-    new THREE.CylinderGeometry(10.5, 11.2, 0.6, 28),
-    new THREE.MeshStandardMaterial({ color: 0x7fd4c9, roughness: 0.95 })
+    new THREE.CylinderGeometry(10.5, 11.2, 0.6, 32),
+    new THREE.MeshStandardMaterial({
+      color: 0x87dcd0,
+      map: textures?.sand ?? null,
+      normalMap: textures?.sandNormal ?? null,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.9,
+    })
   );
   bed.position.y = -0.3;
   bed.receiveShadow = true;
@@ -312,30 +365,38 @@ export function buildReefZone(): ReefZoneRefs {
     group.add(beam);
   });
 
-  // Colorful Coral Reef rim (gets more vibrant as trash is cleared!)
+  // Colorful sculpted organic Coral Reef rim (gets more vibrant as trash is cleared!)
   const coralColors = [0xff708d, 0xff9f43, 0x48dbfb, 0xffd166, 0xc77dff];
   const coralMats: THREE.MeshStandardMaterial[] = [];
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * Math.PI * 2;
     const dist = 7.4 + (i % 2) * 0.8;
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshPhysicalMaterial({
       color: coralColors[i % coralColors.length],
       emissive: coralColors[i % coralColors.length],
       emissiveIntensity: 0.1,
-      roughness: 0.65,
+      normalMap: textures?.stoneNormal ?? null,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.56,
+      clearcoat: 0.25,
     });
     coralMats.push(mat);
     const coral =
       i % 2 === 0
-        ? new THREE.Mesh(new THREE.DodecahedronGeometry(0.9 + (i % 3) * 0.25, 0), mat)
-        : new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.52, 1.8, 7), mat);
+        ? new THREE.Mesh(createOrganicRockGeometry(0.95 + (i % 3) * 0.22, 1, 400 + i * 11, 0.88), mat)
+        : new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.52, 1.8, 9), mat);
     coral.position.set(Math.cos(a) * dist, i % 2 === 0 ? 0.55 : 0.9, Math.sin(a) * dist);
     group.add(coral);
   }
 
   // Swaying kelp forest
   const kelpBlades: THREE.Mesh[] = [];
-  const kelpMat = new THREE.MeshStandardMaterial({ color: 0x26a96c, roughness: 0.75 });
+  const kelpMat = new THREE.MeshStandardMaterial({
+    color: 0x26b06f,
+    normalMap: textures?.foliageNormal ?? null,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    roughness: 0.68,
+  });
   [
     [-6.2, -3.5], [6.4, -3.1], [-6.6, 2.2], [6.5, 2.6], [-2.5, -6.2], [2.4, -6.0],
   ].forEach(([kx, kz]) => {

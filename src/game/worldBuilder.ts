@@ -1,11 +1,18 @@
 import * as THREE from 'three';
 import { CROPS, DECORATIONS, FARM_COLS, FARM_ROWS, TILE_SIZE, gridToWorld } from './data';
 import {
+  createBeveledBoxGeometry,
   createGambrelRoof,
+  createLathedColumnGeometry,
   createLushFlowerBed,
   createLushPalm,
+  createOrganicRockGeometry,
   createPitchedRoof,
   createWindowWithShutters,
+  makeCartoonDoorMat,
+  makeCartoonPlasterMat,
+  makeCartoonRoofMat,
+  makeCartoonStoneMat,
 } from './meshKit';
 import type { TextureBundle } from './textures';
 import type { CropId, DecorationId, PlotObstacle, PlotState } from './types';
@@ -69,42 +76,60 @@ function createCloud(scale = 1): THREE.Group {
   return g;
 }
 
-export function buildObstacleMesh(obstacle: PlotObstacle): THREE.Group | null {
+export function buildObstacleMesh(obstacle: PlotObstacle, textures?: TextureBundle): THREE.Group | null {
   if (obstacle === 'none') return null;
   const g = new THREE.Group();
 
   if (obstacle === 'stone') {
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x9aa4ad, roughness: 0.88 });
-    const mossMat = new THREE.MeshStandardMaterial({ color: 0x67b35e, roughness: 0.9 });
-    const r1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 0), rockMat);
-    r1.scale.set(1.15, 0.78, 0.95);
+    const rockMat = makeCartoonStoneMat(0xa0abb5, textures);
+    const mossMat = new THREE.MeshStandardMaterial({
+      color: 0x62b859,
+      normalMap: textures?.foliageNormal ?? null,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.84,
+    });
+    const r1 = new THREE.Mesh(createOrganicRockGeometry(0.38, 1, 13, 0.78), rockMat);
+    r1.scale.set(1.12, 1.0, 0.95);
     r1.position.set(-0.05, 0.22, 0);
     r1.castShadow = true;
-    const r2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), rockMat);
+    r1.receiveShadow = true;
+    const r2 = new THREE.Mesh(createOrganicRockGeometry(0.24, 1, 29, 0.82), rockMat);
     r2.position.set(0.22, 0.14, 0.18);
     r2.castShadow = true;
-    const moss = new THREE.Mesh(new THREE.SphereGeometry(0.18, 7, 6), mossMat);
-    moss.scale.set(1.3, 0.4, 1);
-    moss.position.set(-0.1, 0.42, 0.02);
+    const moss = new THREE.Mesh(createOrganicRockGeometry(0.18, 1, 7, 0.44), mossMat);
+    moss.position.set(-0.1, 0.4, 0.02);
     g.add(r1, r2, moss);
   } else if (obstacle === 'twig') {
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x8f6239, roughness: 0.9 });
-    const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 0.95, 7), woodMat);
+    const woodMat = new THREE.MeshStandardMaterial({
+      color: 0x9b6b3e,
+      map: textures?.bark ?? null,
+      normalMap: textures?.barkNormal ?? null,
+      normalScale: new THREE.Vector2(0.7, 0.7),
+      roughness: 0.88,
+    });
+    const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.088, 0.96, 8), woodMat);
     b1.rotation.z = Math.PI * 0.48;
     b1.rotation.y = 0.4;
     b1.position.y = 0.08;
     b1.castShadow = true;
-    const b2 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.65, 7), woodMat);
+    const b2 = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.064, 0.66, 8), woodMat);
     b2.rotation.z = Math.PI * 0.46;
     b2.rotation.y = -0.8;
     b2.position.set(0.08, 0.11, 0.15);
     b2.castShadow = true;
     g.add(b1, b2);
   } else if (obstacle === 'weed') {
-    const mat = new THREE.MeshStandardMaterial({ color: 0x4b9940, roughness: 0.85, side: THREE.DoubleSide });
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x4ba140,
+      map: textures?.foliage ?? null,
+      normalMap: textures?.foliageNormal ?? null,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.74,
+      side: THREE.DoubleSide,
+    });
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.48 + (i % 2) * 0.14, 4), mat);
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.48 + (i % 2) * 0.14, 5), mat);
       blade.position.set(Math.cos(a) * 0.16, 0.22, Math.sin(a) * 0.16);
       blade.rotation.z = -Math.cos(a) * 0.42;
       blade.rotation.x = Math.sin(a) * 0.42;
@@ -119,13 +144,13 @@ export function buildCropMesh(cropId: CropId, growthDays: number, ready: boolean
   const def = CROPS[cropId];
   const progress = ready ? 1 : Math.min(0.9, growthDays / def.growDays);
 
-  const leafMat = new THREE.MeshStandardMaterial({ color: def.leafHex, roughness: 0.72 });
-  const soilSeedMat = new THREE.MeshStandardMaterial({ color: 0xe6d3a7, roughness: 0.9 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: def.leafHex, roughness: 0.65 });
+  const soilSeedMat = new THREE.MeshStandardMaterial({ color: 0xe8d5a8, roughness: 0.88 });
 
   if (progress <= 0.05) {
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
-      const seed = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), soilSeedMat);
+      const seed = new THREE.Mesh(new THREE.SphereGeometry(0.05, 7, 6), soilSeedMat);
       seed.scale.set(1, 0.6, 1.3);
       seed.position.set(Math.cos(a) * 0.2, 0.04, Math.sin(a) * 0.2);
       g.add(seed);
@@ -156,28 +181,28 @@ export function buildCropMesh(cropId: CropId, growthDays: number, ready: boolean
   if (cropId === 'turnip') {
     const bulb = new THREE.Mesh(
       new THREE.SphereGeometry(0.28, 12, 10),
-      new THREE.MeshStandardMaterial({ color: 0xf9f1eb, roughness: 0.45 })
+      new THREE.MeshPhysicalMaterial({ color: 0xfbf3ed, roughness: 0.34, clearcoat: 0.42, clearcoatRoughness: 0.28 })
     );
     bulb.scale.set(1.05, 0.85, 1.05);
     bulb.position.y = 0.18;
     bulb.castShadow = true;
     const cap = new THREE.Mesh(
       new THREE.SphereGeometry(0.25, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.45),
-      new THREE.MeshStandardMaterial({ color: 0xd98aa5, roughness: 0.5 })
+      new THREE.MeshPhysicalMaterial({ color: 0xde8aa8, roughness: 0.36, clearcoat: 0.38 })
     );
     cap.position.y = 0.22;
     g.add(bulb, cap);
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2;
-      const frond = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.5, 5), leafMat);
+      const frond = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.5, 6), leafMat);
       frond.position.set(Math.cos(a) * 0.12, 0.52, Math.sin(a) * 0.12);
       frond.rotation.z = -Math.cos(a) * 0.38;
       frond.rotation.x = Math.sin(a) * 0.38;
       g.add(frond);
     }
   } else if (cropId === 'lettuce') {
-    const outerMat = new THREE.MeshStandardMaterial({ color: 0x5cc464, roughness: 0.72 });
-    const innerMat = new THREE.MeshStandardMaterial({ color: 0x9ce67e, roughness: 0.65 });
+    const outerMat = new THREE.MeshPhysicalMaterial({ color: 0x5cc464, roughness: 0.58, clearcoat: 0.18 });
+    const innerMat = new THREE.MeshPhysicalMaterial({ color: 0x9ce67e, roughness: 0.52, clearcoat: 0.22 });
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.24, 9, 8), outerMat);
@@ -192,12 +217,12 @@ export function buildCropMesh(cropId: CropId, growthDays: number, ready: boolean
     core.castShadow = true;
     g.add(core);
   } else if (cropId === 'strawberry') {
-    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 0), leafMat);
-    bush.scale.set(1.2, 0.85, 1.2);
+    const bush = new THREE.Mesh(createOrganicRockGeometry(0.36, 1, 5, 0.82), leafMat);
+    bush.scale.set(1.2, 1.0, 1.2);
     bush.position.y = 0.26;
     bush.castShadow = true;
     g.add(bush);
-    const berryMat = new THREE.MeshStandardMaterial({ color: 0xef4358, roughness: 0.35 });
+    const berryMat = new THREE.MeshPhysicalMaterial({ color: 0xf43e57, roughness: 0.28, clearcoat: 0.62, clearcoatRoughness: 0.2 });
     const coords = [
       [0.24, 0.24, 0.18],
       [-0.22, 0.28, 0.15],
@@ -205,7 +230,7 @@ export function buildCropMesh(cropId: CropId, growthDays: number, ready: boolean
       [0.14, 0.44, 0.08],
     ];
     coords.forEach(([x, y, z]) => {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), berryMat);
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), berryMat);
       b.scale.set(0.95, 1.18, 0.95);
       b.position.set(x, y, z);
       g.add(b);
@@ -213,7 +238,7 @@ export function buildCropMesh(cropId: CropId, growthDays: number, ready: boolean
   } else if (cropId === 'pineapple') {
     const body = new THREE.Mesh(
       new THREE.SphereGeometry(0.3, 12, 10),
-      new THREE.MeshStandardMaterial({ color: 0xf4b62e, roughness: 0.5 })
+      new THREE.MeshPhysicalMaterial({ color: 0xf6ba2e, roughness: 0.38, clearcoat: 0.35, clearcoatRoughness: 0.3 })
     );
     body.scale.set(0.95, 1.32, 0.95);
     body.position.y = 0.34;
@@ -221,7 +246,7 @@ export function buildCropMesh(cropId: CropId, growthDays: number, ready: boolean
     g.add(body);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.48, 4), leafMat);
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.48, 5), leafMat);
       spike.position.set(Math.cos(a) * 0.08, 0.82, Math.sin(a) * 0.08);
       spike.rotation.z = -Math.cos(a) * 0.35;
       spike.rotation.x = Math.sin(a) * 0.35;
@@ -232,7 +257,7 @@ export function buildCropMesh(cropId: CropId, growthDays: number, ready: boolean
   if (ready) {
     const sparkle = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.11, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffe46b })
+      new THREE.MeshPhysicalMaterial({ color: 0xffe46b, emissive: 0xe6a817, emissiveIntensity: 0.5, roughness: 0.14, clearcoat: 0.9 })
     );
     sparkle.position.y = cropId === 'pineapple' ? 1.28 : 0.95;
     sparkle.name = 'ready-sparkle';
@@ -242,68 +267,89 @@ export function buildCropMesh(cropId: CropId, growthDays: number, ready: boolean
   return g;
 }
 
-export function buildForageMesh(itemId: 'shell' | 'coconut' | 'wood' | 'stone'): THREE.Group {
+export function buildForageMesh(itemId: 'shell' | 'coconut' | 'wood' | 'stone', textures?: TextureBundle): THREE.Group {
   const g = new THREE.Group();
   if (itemId === 'shell') {
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffadc6, roughness: 0.35 });
-    const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.08, 0.14, 9), mat);
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: 0xffadc6,
+      roughness: 0.24,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.2,
+    });
+    const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.08, 0.14, 11), mat);
     fan.rotation.x = 0.25;
     fan.position.y = 0.1;
     fan.castShadow = true;
     const pearl = new THREE.Mesh(
-      new THREE.SphereGeometry(0.08, 8, 8),
-      new THREE.MeshStandardMaterial({ color: 0xfff8f2, roughness: 0.15, metalness: 0.25 })
+      new THREE.SphereGeometry(0.085, 10, 10),
+      new THREE.MeshPhysicalMaterial({ color: 0xfffaf4, roughness: 0.08, metalness: 0.15, clearcoat: 1.0 })
     );
     pearl.position.set(0, 0.2, 0.06);
     g.add(fan, pearl);
   } else if (itemId === 'coconut') {
     const coco = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 10, 8),
-      new THREE.MeshStandardMaterial({ color: 0x8db647, roughness: 0.68 })
+      new THREE.SphereGeometry(0.24, 12, 10),
+      new THREE.MeshPhysicalMaterial({ color: 0x8db947, roughness: 0.48, clearcoat: 0.28 })
     );
     coco.position.y = 0.2;
     coco.castShadow = true;
     const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.09, 0.11, 0.08, 7),
-      new THREE.MeshStandardMaterial({ color: 0x5c7c2c, roughness: 0.8 })
+      new THREE.CylinderGeometry(0.09, 0.11, 0.08, 8),
+      new THREE.MeshStandardMaterial({ color: 0x5c7c2c, roughness: 0.78 })
     );
     cap.position.y = 0.41;
     g.add(coco, cap);
   } else if (itemId === 'wood') {
-    // Tied coconut timber driftwood bundle
-    const barkMat = new THREE.MeshStandardMaterial({ color: 0x8f5b34, roughness: 0.88 });
-    const endMat = new THREE.MeshStandardMaterial({ color: 0xd9a76a, roughness: 0.78 });
-    const ropeMat = new THREE.MeshStandardMaterial({ color: 0xe6cf93, roughness: 0.9 });
+    // Tied coconut timber driftwood bundle with procedural bark PBR
+    const barkMat = new THREE.MeshStandardMaterial({
+      color: 0x9c673d,
+      map: textures?.bark ?? null,
+      normalMap: textures?.barkNormal ?? null,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughness: 0.88,
+    });
+    const endMat = new THREE.MeshStandardMaterial({
+      color: 0xdfb073,
+      map: textures?.wood ?? null,
+      normalMap: textures?.woodNormal ?? null,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughness: 0.76,
+    });
+    const ropeMat = new THREE.MeshStandardMaterial({
+      color: 0xead498,
+      normalMap: textures?.fabricNormal ?? null,
+      normalScale: new THREE.Vector2(0.4, 0.4),
+      roughness: 0.88,
+    });
     [
       [-0.14, 0.13, 0.02],
       [0.14, 0.13, -0.02],
       [0, 0.27, 0.0],
     ].forEach(([lx, ly, rz]) => {
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.78, 8), barkMat);
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.78, 9), barkMat);
       log.rotation.set(Math.PI / 2, 0, rz);
       log.position.set(lx, ly, 0);
       log.castShadow = true;
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 8), endMat);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 9), endMat);
       cap.rotation.x = Math.PI / 2;
       cap.position.set(lx, ly, 0.38);
       g.add(log, cap);
     });
-    const rope = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.026, 6, 12), ropeMat);
+    const rope = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.028, 7, 14), ropeMat);
     rope.position.set(0, 0.19, 0);
     g.add(rope);
   } else {
-    // Stacked coral limestone boulders
-    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8d9aa6, roughness: 0.9 });
-    const hiMat = new THREE.MeshStandardMaterial({ color: 0xb2bec8, roughness: 0.86 });
-    const r1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), stoneMat);
-    r1.scale.set(1.15, 0.72, 0.95);
+    // Stacked organic coral limestone boulders with stone PBR
+    const stoneMat = makeCartoonStoneMat(0x93a0ac, textures);
+    const hiMat = makeCartoonStoneMat(0xbac6d0, textures);
+    const r1 = new THREE.Mesh(createOrganicRockGeometry(0.34, 1, 17, 0.72), stoneMat);
+    r1.scale.set(1.12, 1.0, 0.95);
     r1.position.set(-0.08, 0.19, 0);
     r1.castShadow = true;
-    const r2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), hiMat);
-    r2.scale.set(1.05, 0.76, 1.0);
+    const r2 = new THREE.Mesh(createOrganicRockGeometry(0.25, 1, 31, 0.76), hiMat);
     r2.position.set(0.22, 0.15, 0.12);
     r2.castShadow = true;
-    const r3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), hiMat);
+    const r3 = new THREE.Mesh(createOrganicRockGeometry(0.19, 1, 47, 0.85), hiMat);
     r3.position.set(0.02, 0.36, -0.05);
     r3.castShadow = true;
     g.add(r1, r2, r3);
@@ -445,9 +491,29 @@ export function buildIslandWorld(
   const clouds: THREE.Group[] = [];
   const lanternLights: THREE.PointLight[] = [];
   const lanternBulbs: THREE.MeshStandardMaterial[] = [];
-  const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x3ea64b, roughness: 0.72, side: THREE.DoubleSide });
-  const palmLeafLightMat = new THREE.MeshStandardMaterial({ color: 0x56be54, roughness: 0.72, side: THREE.DoubleSide });
-  const bushLeafMat = new THREE.MeshStandardMaterial({ color: 0x45a34e, roughness: 0.85 });
+  const palmLeafMat = new THREE.MeshStandardMaterial({
+    color: 0x3eb04e,
+    map: textures.foliage,
+    normalMap: textures.foliageNormal,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughness: 0.64,
+    side: THREE.DoubleSide,
+  });
+  const palmLeafLightMat = new THREE.MeshStandardMaterial({
+    color: 0x5cc95c,
+    map: textures.foliage,
+    normalMap: textures.foliageNormal,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughness: 0.6,
+    side: THREE.DoubleSide,
+  });
+  const bushLeafMat = new THREE.MeshStandardMaterial({
+    color: 0x45ab4e,
+    map: textures.foliage,
+    normalMap: textures.foliageNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.76,
+  });
   const leafMats: THREE.MeshStandardMaterial[] = [palmLeafMat, palmLeafLightMat, bushLeafMat];
 
   const addShadowPad = (x: number, z: number, sx: number, sz: number) => {
@@ -490,13 +556,17 @@ export function buildIslandWorld(
   const skyDome = new THREE.Mesh(new THREE.SphereGeometry(95, 20, 14), skyMat);
   scene.add(skyDome);
 
-  // 2. Crystal turquoise ocean
+  // 2. Crystal turquoise ocean (MeshPhysicalMaterial clearcoat + animated procedural water normal map!)
   const oceanGeo = new THREE.PlaneGeometry(190, 190, 24, 24);
-  const waterMat = new THREE.MeshStandardMaterial({
+  const waterMat = new THREE.MeshPhysicalMaterial({
     map: textures.water,
-    color: 0x2ec4d9,
-    roughness: 0.16,
-    metalness: 0.14,
+    normalMap: textures.waterNormal,
+    normalScale: new THREE.Vector2(0.5, 0.5),
+    color: 0x2ec8de,
+    roughness: 0.14,
+    metalness: 0.06,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.14,
     transparent: true,
     opacity: 0.94,
   });
@@ -509,49 +579,68 @@ export function buildIslandWorld(
   // White shoreline foam ring (expanded island)
   const foamRing = new THREE.Mesh(
     new THREE.RingGeometry(17.2, 19.0, 48),
-    new THREE.MeshBasicMaterial({ color: 0xe8fcff, transparent: true, opacity: 0.56, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: 0xe8fcff, transparent: true, opacity: 0.58, side: THREE.DoubleSide })
   );
   foamRing.rotation.x = -Math.PI / 2;
   foamRing.position.set(0, -0.86, 0.4);
   islandGroup.add(foamRing);
 
-  // 3. Expanded sandy beach & lush green grass plateau
-  const beachMat = new THREE.MeshStandardMaterial({ map: textures.sand, roughness: 0.92 });
-  const beachBase = new THREE.Mesh(new THREE.CylinderGeometry(17.4, 19.4, 1.35, 36), beachMat);
+  // 3. Expanded sandy beach & lush green grass plateau with procedural PBR normal & roughness maps
+  const beachMat = new THREE.MeshStandardMaterial({
+    map: textures.sand,
+    normalMap: textures.sandNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: textures.sandRough,
+    roughness: 0.92,
+  });
+  const beachBase = new THREE.Mesh(new THREE.CylinderGeometry(17.4, 19.4, 1.35, 40), beachMat);
   beachBase.scale.set(1.08, 1, 0.92);
   beachBase.position.set(0, -0.78, 0.2);
   beachBase.receiveShadow = true;
   islandGroup.add(beachBase);
 
-  const grassMat = new THREE.MeshStandardMaterial({ map: textures.grass, roughness: 0.88 });
-  const plateau = new THREE.Mesh(new THREE.CylinderGeometry(14.8, 15.8, 0.48, 36), grassMat);
+  const grassMat = new THREE.MeshStandardMaterial({
+    map: textures.grass,
+    normalMap: textures.grassNormal,
+    normalScale: new THREE.Vector2(0.52, 0.52),
+    roughnessMap: textures.grassRough,
+    roughness: 0.88,
+  });
+  const plateau = new THREE.Mesh(new THREE.CylinderGeometry(14.8, 15.8, 0.48, 40), grassMat);
   plateau.scale.set(1.08, 1, 0.8);
   plateau.position.set(0, -0.22, -1.2);
   plateau.receiveShadow = true;
   islandGroup.add(plateau);
 
-  // Stepping stone path from cottage -> farm -> south pier
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xded5c5, roughness: 0.9 });
+  // Sculpted organic stepping stones from cottage -> farm -> south pier
+  const stoneMat = makeCartoonStoneMat(0xe2d9c9, textures);
   [
     [0, -5.2], [0.15, -3.9], [-0.1, -2.5], [0, -1.7],
     [0, 7.6], [0.2, 8.8], [-0.1, 9.9],
     [-4.2, -5.2], [-6.8, -6.2],
   ].forEach(([x, z], i) => {
-    const step = new THREE.Mesh(new THREE.CylinderGeometry(0.55 + (i % 2) * 0.12, 0.62, 0.1, 8), stoneMat);
-    step.scale.set(1.2, 1, 0.85);
+    const step = new THREE.Mesh(createOrganicRockGeometry(0.6 + (i % 2) * 0.08, 1, i + 10, 0.16), stoneMat);
+    step.scale.set(1.18, 1, 0.85);
     step.position.set(x, 0.02, z);
     step.receiveShadow = true;
     islandGroup.add(step);
   });
 
-  // Raised timber farm border frame
-  const woodFrameMat = new THREE.MeshStandardMaterial({ color: 0x9b6b43, roughness: 0.85 });
+  // Raised beveled timber farm border frame with wood grain PBR
+  const woodFrameMat = new THREE.MeshStandardMaterial({
+    color: 0xa67349,
+    map: textures.wood,
+    normalMap: textures.woodNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: textures.woodRough,
+    roughness: 0.84,
+  });
   const farmW = FARM_COLS * TILE_SIZE + 0.5;
   const farmD = FARM_ROWS * TILE_SIZE + 0.5;
   const farmCenterZ = -0.6 + ((FARM_ROWS - 1) * TILE_SIZE) / 2;
 
   const makeBeam = (w: number, d: number, x: number, z: number) => {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(w, 0.24, d), woodFrameMat);
+    const beam = new THREE.Mesh(createBeveledBoxGeometry(w, 0.24, d, 0.03), woodFrameMat);
     beam.position.set(x, 0.06, z);
     beam.castShadow = true;
     beam.receiveShadow = true;
@@ -568,13 +657,13 @@ export function buildIslandWorld(
     [-farmW / 2, farmCenterZ + farmD / 2],
     [farmW / 2, farmCenterZ + farmD / 2],
   ].forEach(([cx, cz]) => {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.65, 0.36), woodFrameMat);
+    const post = new THREE.Mesh(createBeveledBoxGeometry(0.36, 0.65, 0.36, 0.035), woodFrameMat);
     post.position.set(cx, 0.28, cz);
     post.castShadow = true;
     islandGroup.add(post);
   });
 
-  // 4. Interactive Farm Plot Tiles
+  // 4. Interactive Farm Plot Tiles (tactile furrowed soilNormal + glossy wet soilRoughness!)
   const plotMeshes = new Map<string, { tile: THREE.Mesh; border: THREE.Mesh; propGroup: THREE.Group; hitBox: THREE.Mesh }>();
   const tileGeo = new THREE.BoxGeometry(TILE_SIZE - 0.1, 0.1, TILE_SIZE - 0.1);
   const borderGeo = new THREE.BoxGeometry(TILE_SIZE - 0.04, 0.05, TILE_SIZE - 0.04);
@@ -586,7 +675,10 @@ export function buildIslandWorld(
 
     const tileMat = new THREE.MeshStandardMaterial({
       map: p.tilled ? (p.watered ? textures.soilWet : textures.soilDry) : textures.soilPlotGrass,
-      roughness: p.watered ? 0.55 : 0.9,
+      normalMap: p.tilled ? textures.soilNormal : textures.grassNormal,
+      normalScale: new THREE.Vector2(p.tilled ? 0.72 : 0.35, p.tilled ? 0.72 : 0.35),
+      roughnessMap: p.tilled && p.watered ? textures.soilWetRough : null,
+      roughness: p.watered ? 0.38 : 0.88,
     });
     const tile = new THREE.Mesh(tileGeo, tileMat);
     tile.position.set(pos.x, 0.03, pos.z);
@@ -613,44 +705,50 @@ export function buildIslandWorld(
     plotMeshes.set(key, { tile, border, propGroup, hitBox });
   }
 
-  // 5. Upgradeable Cozy Cottage (Lv.1 / Lv.2 / Lv.3)
+  // 5. Upgradeable Cozy Cottage (Lv.1 / Lv.2 / Lv.3 — stucco plaster PBR, glazed terracotta roof, turned columns!)
   const house = new THREE.Group();
   house.position.set(0, 0, -8.1);
   islandGroup.add(house);
   addShadowPad(0, -7.8, 7.2, 5.8);
 
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xfff3de, roughness: 0.8 });
-  const trimMat = new THREE.MeshStandardMaterial({ map: textures.wood, roughness: 0.82 });
-  const roofMat = new THREE.MeshStandardMaterial({ map: textures.roof, roughness: 0.72 });
+  const wallMat = makeCartoonPlasterMat(0xfff4e0, textures);
+  const trimMat = new THREE.MeshStandardMaterial({
+    map: textures.wood,
+    normalMap: textures.woodNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: textures.woodRough,
+    roughness: 0.82,
+  });
+  const roofMat = makeCartoonRoofMat(0xffffff, textures.roof, textures);
   const winGlowMat = new THREE.MeshStandardMaterial({
     color: 0xffefc1,
     emissive: 0xffb84d,
     emissiveIntensity: 0.2,
-    roughness: 0.3,
+    roughness: 0.26,
   });
   lanternBulbs.push(winGlowMat);
 
   const plinth = new THREE.Mesh(
-    new THREE.BoxGeometry(5.65, 0.36, 4.05),
-    new THREE.MeshStandardMaterial({ color: 0xa69f93, roughness: 0.92 })
+    createBeveledBoxGeometry(5.68, 0.38, 4.08, 0.05, 0.45),
+    makeCartoonStoneMat(0xb4aca0, textures)
   );
-  plinth.position.set(0, 0.18, 0);
+  plinth.position.set(0, 0.19, 0);
   plinth.receiveShadow = true;
   house.add(plinth);
 
-  const porch = new THREE.Mesh(new THREE.BoxGeometry(5.85, 0.34, 2.2), trimMat);
+  const porch = new THREE.Mesh(createBeveledBoxGeometry(5.88, 0.34, 2.22, 0.035), trimMat);
   porch.position.set(0, 0.17, 1.95);
   porch.receiveShadow = true;
   porch.castShadow = true;
   const porchStep = new THREE.Mesh(
-    new THREE.BoxGeometry(1.75, 0.16, 0.48),
-    new THREE.MeshStandardMaterial({ color: 0xc2b9a9, roughness: 0.9 })
+    createBeveledBoxGeometry(1.78, 0.18, 0.5, 0.035, 0.55),
+    makeCartoonStoneMat(0xcac1b2, textures)
   );
-  porchStep.position.set(0, 0.08, 3.22);
+  porchStep.position.set(0, 0.09, 3.22);
   house.add(porch, porchStep);
 
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.75, 3.8), wallMat);
-  walls.position.set(0, 0.34 + 1.375, 0);
+  const walls = new THREE.Mesh(createBeveledBoxGeometry(5.4, 2.75, 3.8, 0.06, 0.32), wallMat);
+  walls.position.set(0, 0.35 + 1.375, 0);
   walls.castShadow = true;
   walls.receiveShadow = true;
   house.add(walls);
@@ -658,47 +756,48 @@ export function buildIslandWorld(
   [
     [-2.7, 1.9], [2.7, 1.9], [-2.7, -1.9], [2.7, -1.9],
   ].forEach(([px, pz]) => {
-    const col = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.86, 0.28), trimMat);
-    col.position.set(px, 0.34 + 1.43, pz);
+    const col = new THREE.Mesh(createBeveledBoxGeometry(0.28, 2.86, 0.28, 0.03), trimMat);
+    col.position.set(px, 0.35 + 1.43, pz);
     col.castShadow = true;
     house.add(col);
   });
 
-  // Porch pillars & wooden railings flanking the doorway
+  // Turned LatheGeometry coastal porch columns & beveled railings flanking doorway
+  const porchColGeo = createLathedColumnGeometry(0.115, 0.092, 2.45);
   [-2.5, 2.5].forEach((px) => {
-    const pCol = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 2.45, 8), trimMat);
-    pCol.position.set(px, 1.52, 2.82);
+    const pCol = new THREE.Mesh(porchColGeo, trimMat);
+    pCol.position.set(px, 0.32, 2.82);
     pCol.castShadow = true;
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.1, 0.1), trimMat);
+    const rail = new THREE.Mesh(createBeveledBoxGeometry(1.75, 0.1, 0.1, 0.02), trimMat);
     rail.position.set(px < 0 ? -1.6 : 1.6, 0.95, 2.82);
-    const railPost = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.65, 0.12), trimMat);
+    const railPost = new THREE.Mesh(createBeveledBoxGeometry(0.13, 0.65, 0.13, 0.02), trimMat);
     railPost.position.set(px < 0 ? -0.78 : 0.78, 0.66, 2.82);
     house.add(pCol, rail, railPost);
   });
 
-  // True overhanging pitched gable roof (replaces pointy 4-sided cone!)
+  // True overhanging pitched gable roof with glazed terracotta tiles
   const roof = createPitchedRoof(5.4, 4.9, 2.15, 0.52, roofMat, trimMat);
   roof.position.set(0, 3.04, 0.55);
   house.add(roof);
 
-  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.32, 2.02, 0.16), trimMat);
+  const doorFrame = new THREE.Mesh(createBeveledBoxGeometry(1.34, 2.02, 0.16, 0.025), trimMat);
   doorFrame.position.set(0, 1.32, 1.92);
   const door = new THREE.Mesh(
-    new THREE.BoxGeometry(1.12, 1.88, 0.18),
-    new THREE.MeshStandardMaterial({ color: 0x3b8ea5, roughness: 0.65 })
+    createBeveledBoxGeometry(1.12, 1.88, 0.18, 0.025, 0.6),
+    makeCartoonDoorMat(0x3b8ea5, textures)
   );
-  door.position.set(0, 1.28, 1.94);
+  door.position.set(0, 1.28, 1.95);
   house.add(doorFrame, door);
   const knob = new THREE.Mesh(
-    new THREE.SphereGeometry(0.08, 8, 8),
-    new THREE.MeshStandardMaterial({ color: 0xf4c542, metalness: 0.6, roughness: 0.3 })
+    new THREE.SphereGeometry(0.08, 10, 10),
+    new THREE.MeshStandardMaterial({ color: 0xf6c945, metalness: 0.85, roughness: 0.18 })
   );
-  knob.position.set(0.35, 1.18, 2.06);
+  knob.position.set(0.35, 1.18, 2.07);
   house.add(knob);
 
   [-1.65, 1.65].forEach((wx) => {
-    const win = createWindowWithShutters(0.84, 0.78, winGlowMat, trimMat, 0x3b8ea5, false);
-    win.position.set(wx, 1.82, 1.93);
+    const win = createWindowWithShutters(0.84, 0.78, winGlowMat, trimMat, 0x3b8ea5, false, textures);
+    win.position.set(wx, 1.82, 1.94);
     house.add(win);
   });
 
@@ -706,46 +805,52 @@ export function buildIslandWorld(
   const houseLv2Group = new THREE.Group();
   houseLv2Group.visible = false;
   [-1.65, 1.65].forEach((wx) => {
-    const box = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.24, 0.34), trimMat);
+    const box = new THREE.Mesh(createBeveledBoxGeometry(1.2, 0.24, 0.34, 0.025), trimMat);
     box.position.set(wx, 1.26, 2.1);
-    const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.16, 7, 7), new THREE.MeshStandardMaterial({ color: 0xff6b81 }));
+    const bloom = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 8, 7),
+      new THREE.MeshPhysicalMaterial({ color: 0xff6b81, roughness: 0.38, clearcoat: 0.25 })
+    );
     bloom.position.set(wx - 0.28, 1.44, 2.1);
-    const bloom2 = new THREE.Mesh(new THREE.SphereGeometry(0.15, 7, 7), new THREE.MeshStandardMaterial({ color: 0xffd166 }));
+    const bloom2 = new THREE.Mesh(
+      new THREE.SphereGeometry(0.15, 8, 7),
+      new THREE.MeshPhysicalMaterial({ color: 0xffd166, roughness: 0.38, clearcoat: 0.25 })
+    );
     bloom2.position.set(wx + 0.25, 1.44, 2.1);
     houseLv2Group.add(box, bloom, bloom2);
   });
   for (let i = -2; i <= 2; i++) {
-    const fairy = new THREE.Mesh(new THREE.SphereGeometry(0.1, 7, 7), winGlowMat);
+    const fairy = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), winGlowMat);
     fairy.position.set(i * 1.1, 2.68 - Math.abs(i) * 0.04, 2.75);
     houseLv2Group.add(fairy);
   }
-  const sideWing = new THREE.Mesh(new THREE.BoxGeometry(1.85, 2.25, 3.2), wallMat);
-  sideWing.position.set(3.4, 0.34 + 1.12, 0);
+  const sideWing = new THREE.Mesh(createBeveledBoxGeometry(1.85, 2.25, 3.2, 0.05, 0.35), wallMat);
+  sideWing.position.set(3.4, 0.35 + 1.12, 0);
   sideWing.castShadow = true;
   const sideRoof = createPitchedRoof(1.85, 3.2, 1.25, 0.32, roofMat, trimMat);
-  sideRoof.position.set(3.4, 0.34 + 2.24, 0);
+  sideRoof.position.set(3.4, 0.35 + 2.24, 0);
   houseLv2Group.add(sideWing, sideRoof);
   house.add(houseLv2Group);
 
   // House Lv.3 Upgrade Group (grand coral villa tower & gold trim!)
   const houseLv3Group = new THREE.Group();
   houseLv3Group.visible = false;
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xf4c542, metalness: 0.65, roughness: 0.3 });
-  const tower = new THREE.Mesh(new THREE.BoxGeometry(2.1, 3.9, 2.1), wallMat);
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xf6c945, metalness: 0.84, roughness: 0.22 });
+  const tower = new THREE.Mesh(createBeveledBoxGeometry(2.1, 3.9, 2.1, 0.05, 0.35), wallMat);
   tower.position.set(-3.2, 1.95, -0.3);
   tower.castShadow = true;
   const towerRoof = new THREE.Mesh(new THREE.ConeGeometry(1.95, 2.0, 4), roofMat);
   towerRoof.rotation.y = Math.PI / 4;
   towerRoof.position.set(-3.2, 4.8, -0.3);
   towerRoof.castShadow = true;
-  const spire = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), goldMat);
+  const spire = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), goldMat);
   spire.position.set(-3.2, 5.9, -0.3);
-  const crest = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.08, 8, 16), goldMat);
+  const crest = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.08, 10, 18), goldMat);
   crest.position.set(0, 2.65, 2.02);
   houseLv3Group.add(tower, towerRoof, spire, crest);
   house.add(houseLv3Group);
 
-  const porchLantern = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), winGlowMat);
+  const porchLantern = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), winGlowMat);
   porchLantern.position.set(1.05, 2.25, 2.5);
   house.add(porchLantern);
   const porchLight = new THREE.PointLight(0xffb454, 0.35, 9);
@@ -754,14 +859,14 @@ export function buildIslandWorld(
   lanternLights.push(porchLight);
 
   const chimney = new THREE.Mesh(
-    new THREE.BoxGeometry(0.75, 1.75, 0.75),
-    new THREE.MeshStandardMaterial({ color: 0xb8aa9a, roughness: 0.9 })
+    createBeveledBoxGeometry(0.76, 1.75, 0.76, 0.04, 0.65),
+    makeCartoonStoneMat(0xc0b2a0, textures)
   );
   chimney.position.set(-1.6, 4.65, -0.7);
   chimney.castShadow = true;
   const chimneyCap = new THREE.Mesh(
-    new THREE.BoxGeometry(0.92, 0.16, 0.92),
-    new THREE.MeshStandardMaterial({ color: 0x90867a, roughness: 0.9 })
+    createBeveledBoxGeometry(0.94, 0.17, 0.94, 0.03, 0.65),
+    makeCartoonStoneMat(0x9b9084, textures)
   );
   chimneyCap.position.set(-1.6, 5.56, -0.7);
   house.add(chimney, chimneyCap);
@@ -780,14 +885,15 @@ export function buildIslandWorld(
   houseHit.userData = { kind: 'house' };
   islandGroup.add(houseHit);
 
-  // 6. Quiet North-West Scenic Meadow (Mine entrance now lives in Kota Karang!)
+  // 6. Quiet North-West Scenic Meadow (sculpted organic boulder!)
   const nwRock = new THREE.Mesh(
-    new THREE.DodecahedronGeometry(1.1, 0),
-    new THREE.MeshStandardMaterial({ color: 0x9aa4ad, roughness: 0.9 })
+    createOrganicRockGeometry(1.15, 2, 101, 0.72),
+    makeCartoonStoneMat(0xa3adb6, textures)
   );
-  nwRock.scale.set(1.3, 0.72, 1.0);
+  nwRock.scale.set(1.26, 1.0, 1.0);
   nwRock.position.set(-9.6, 0.28, -7.0);
   nwRock.castShadow = true;
+  nwRock.receiveShadow = true;
   islandGroup.add(nwRock);
   islandGroup.add(createLushFlowerBed(0xffd166, -8.4, -6.2, bushLeafMat));
 
@@ -798,38 +904,55 @@ export function buildIslandWorld(
   islandGroup.add(barn);
   addShadowPad(-12.4, -0.4, 3.6, 4.8);
 
-  const barnTrimMat = new THREE.MeshStandardMaterial({ color: 0xf9f3e8, roughness: 0.72 });
+  const barnTrimMat = makeCartoonPlasterMat(0xfbf5ea, textures);
   const barnFoundation = new THREE.Mesh(
-    new THREE.BoxGeometry(4.0, 0.34, 2.8),
-    new THREE.MeshStandardMaterial({ color: 0x9ea2a6, roughness: 0.92 })
+    createBeveledBoxGeometry(4.04, 0.36, 2.84, 0.045, 0.5),
+    makeCartoonStoneMat(0xa8acb0, textures)
   );
-  barnFoundation.position.y = 0.17;
+  barnFoundation.position.y = 0.18;
   const barnBody = new THREE.Mesh(
-    new THREE.BoxGeometry(3.8, 2.25, 2.6),
-    new THREE.MeshStandardMaterial({ color: 0xd1523f, roughness: 0.78 })
+    createBeveledBoxGeometry(3.8, 2.25, 2.6, 0.055, 0.38),
+    new THREE.MeshStandardMaterial({
+      color: 0xd85540,
+      map: textures.wood,
+      normalMap: textures.woodNormal,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughnessMap: textures.woodRough,
+      roughness: 0.76,
+    })
   );
-  barnBody.position.y = 0.34 + 1.125;
+  barnBody.position.y = 0.35 + 1.125;
   barnBody.castShadow = true;
   barnBody.receiveShadow = true;
   [-1.88, 1.88].forEach((bx) => {
     [-1.28, 1.28].forEach((bz) => {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.32, 0.18), barnTrimMat);
-      post.position.set(bx, 0.34 + 1.14, bz);
+      const post = new THREE.Mesh(createBeveledBoxGeometry(0.18, 2.32, 0.18, 0.02), barnTrimMat);
+      post.position.set(bx, 0.35 + 1.14, bz);
       barn.add(post);
     });
   });
-  const barnRoof = createGambrelRoof(3.8, 2.6, 1.65, 0.38, new THREE.MeshStandardMaterial({ color: 0xd99b43, roughness: 0.8 }), barnTrimMat);
-  barnRoof.position.y = 0.34 + 2.22;
+  const barnRoof = createGambrelRoof(
+    3.8,
+    2.6,
+    1.65,
+    0.38,
+    makeCartoonRoofMat(0xe2a246, textures.roofNeutral, textures),
+    barnTrimMat
+  );
+  barnRoof.position.y = 0.35 + 2.22;
   // White X-braced double barn door
-  const barnDoorBg = new THREE.Mesh(new THREE.BoxGeometry(1.38, 1.48, 0.1), new THREE.MeshStandardMaterial({ color: 0x9c382a, roughness: 0.8 }));
-  barnDoorBg.position.set(0, 0.34 + 0.74, 1.32);
-  const doorBorderT = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.12, 0.14), barnTrimMat);
-  doorBorderT.position.set(0, 0.34 + 1.46, 1.33);
-  const doorMid = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.48, 0.14), barnTrimMat);
-  doorMid.position.set(0, 0.34 + 0.74, 1.33);
+  const barnDoorBg = new THREE.Mesh(
+    createBeveledBoxGeometry(1.38, 1.48, 0.12, 0.02),
+    new THREE.MeshStandardMaterial({ color: 0xa13b2c, normalMap: textures.woodNormal, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.78 })
+  );
+  barnDoorBg.position.set(0, 0.35 + 0.74, 1.32);
+  const doorBorderT = new THREE.Mesh(createBeveledBoxGeometry(1.48, 0.12, 0.14, 0.02), barnTrimMat);
+  doorBorderT.position.set(0, 0.35 + 1.46, 1.33);
+  const doorMid = new THREE.Mesh(createBeveledBoxGeometry(0.1, 1.48, 0.14, 0.015), barnTrimMat);
+  doorMid.position.set(0, 0.35 + 0.74, 1.33);
   [-0.36, 0.36].forEach((dx) => {
     const brace1 = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.08, 0.14), barnTrimMat);
-    brace1.position.set(dx, 0.34 + 0.74, 1.33);
+    brace1.position.set(dx, 0.35 + 0.74, 1.33);
     brace1.rotation.z = 0.92;
     const brace2 = brace1.clone();
     brace2.rotation.z = -0.92;
@@ -838,28 +961,34 @@ export function buildIslandWorld(
   barn.add(barnFoundation, barnBody, barnRoof, barnDoorBg, doorBorderT, doorMid);
 
   // Fenced grazing area around (-11.5, 2.5)
-  const fenceMat = new THREE.MeshStandardMaterial({ color: 0xd9b382, roughness: 0.85 });
+  const fenceMat = new THREE.MeshStandardMaterial({
+    color: 0xdfb988,
+    map: textures.wood,
+    normalMap: textures.woodNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.84,
+  });
   const pasturePosts: [number, number][] = [
     [-14.2, 1.0], [-14.2, 4.4], [-11.5, 4.6], [-8.8, 4.4],
   ];
   pasturePosts.forEach(([fx, fz]) => {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.65, 0.18), fenceMat);
+    const p = new THREE.Mesh(createBeveledBoxGeometry(0.18, 0.65, 0.18, 0.025), fenceMat);
     p.position.set(fx, 0.3, fz);
     islandGroup.add(p);
   });
-  const rail1 = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.1, 0.1), fenceMat);
+  const rail1 = new THREE.Mesh(createBeveledBoxGeometry(5.5, 0.11, 0.11, 0.02), fenceMat);
   rail1.position.set(-11.5, 0.42, 4.5);
-  const rail2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 3.6), fenceMat);
+  const rail2 = new THREE.Mesh(createBeveledBoxGeometry(0.11, 0.11, 3.6, 0.02), fenceMat);
   rail2.position.set(-14.2, 0.42, 2.7);
   islandGroup.add(rail1, rail2);
 
   // Animal Feed Trough
-  const trough = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.42, 0.72), trimMat);
+  const trough = new THREE.Mesh(createBeveledBoxGeometry(1.32, 0.42, 0.72, 0.03), trimMat);
   trough.position.set(POIS.feedTrough.x, 0.21, POIS.feedTrough.z);
   trough.castShadow = true;
   const feedHayMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(1.1, 0.18, 0.54),
-    new THREE.MeshStandardMaterial({ color: 0xf4cf58, roughness: 0.9 })
+    createBeveledBoxGeometry(1.1, 0.2, 0.54, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0xf6d159, normalMap: textures.fabricNormal, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.88 })
   );
   feedHayMesh.position.set(POIS.feedTrough.x, 0.4, POIS.feedTrough.z);
   islandGroup.add(trough, feedHayMesh);
@@ -869,35 +998,43 @@ export function buildIslandWorld(
   troughHit.userData = { kind: 'feed_trough' };
   islandGroup.add(troughHit);
 
-  // 8. Stone Wishing Well (Refill Watering Can — pitched shingle roof + crank!)
+  // 8. Stone Wishing Well (stone masonry PBR + turned Lathe columns + glistening water!)
   const well = new THREE.Group();
   well.position.copy(POIS.well);
   islandGroup.add(well);
   addShadowPad(POIS.well.x, POIS.well.z, 2.8, 2.8);
   const wellBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.12, 1.2, 0.18, 12),
-    new THREE.MeshStandardMaterial({ color: 0x9098a0, roughness: 0.9 })
+    new THREE.CylinderGeometry(1.12, 1.22, 0.18, 16),
+    makeCartoonStoneMat(0x9ca4ac, textures)
   );
   wellBase.position.y = 0.09;
   const wellRing = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.95, 1.04, 0.78, 14),
-    new THREE.MeshStandardMaterial({ color: 0xbac1c7, roughness: 0.85 })
+    new THREE.CylinderGeometry(0.95, 1.04, 0.78, 18),
+    makeCartoonStoneMat(0xc4cbd1, textures)
   );
   wellRing.position.y = 0.48;
   wellRing.castShadow = true;
   wellRing.receiveShadow = true;
   const wellWater = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.76, 0.76, 0.12, 14),
-    new THREE.MeshStandardMaterial({ color: 0x3ec5df, roughness: 0.16, metalness: 0.12 })
+    new THREE.CylinderGeometry(0.76, 0.76, 0.12, 18),
+    new THREE.MeshPhysicalMaterial({
+      color: 0x3ad0ea,
+      map: textures.water,
+      normalMap: textures.waterNormal,
+      normalScale: new THREE.Vector2(0.4, 0.4),
+      roughness: 0.1,
+      clearcoat: 0.75,
+    })
   );
   wellWater.position.y = 0.8;
+  const wellPostGeo = createLathedColumnGeometry(0.085, 0.072, 1.62);
   [-0.86, 0.86].forEach((px) => {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.095, 1.62, 8), trimMat);
-    post.position.set(px, 1.48, 0);
+    const post = new THREE.Mesh(wellPostGeo, trimMat);
+    post.position.set(px, 0.68, 0);
     post.castShadow = true;
     well.add(post);
   });
-  const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.72, 8), trimMat);
+  const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.72, 10), trimMat);
   roller.rotation.z = Math.PI / 2;
   roller.position.y = 1.62;
   const wellRoof = createPitchedRoof(1.9, 1.55, 0.82, 0.25, roofMat, trimMat);
@@ -914,18 +1051,24 @@ export function buildIslandWorld(
   bin.position.copy(POIS.shippingBin);
   islandGroup.add(bin);
   addShadowPad(POIS.shippingBin.x, POIS.shippingBin.z, 2.2, 1.9);
-  const binBody = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.88, 1.05), trimMat);
+  const binBody = new THREE.Mesh(createBeveledBoxGeometry(1.35, 0.88, 1.05, 0.035), trimMat);
   binBody.position.y = 0.44;
   binBody.castShadow = true;
   binBody.receiveShadow = true;
   const binLid = new THREE.Mesh(
-    new THREE.BoxGeometry(1.45, 0.16, 1.15),
-    new THREE.MeshStandardMaterial({ color: 0x8f5d32, roughness: 0.82 })
+    createBeveledBoxGeometry(1.46, 0.17, 1.16, 0.03),
+    new THREE.MeshStandardMaterial({
+      color: 0x996537,
+      map: textures.wood,
+      normalMap: textures.woodNormal,
+      normalScale: new THREE.Vector2(0.5, 0.5),
+      roughness: 0.78,
+    })
   );
   binLid.position.y = 0.94;
   binLid.rotation.x = -0.14;
   binLid.castShadow = true;
-  const emblem = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 12), goldMat);
+  const emblem = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 14), goldMat);
   emblem.rotation.x = Math.PI / 2;
   emblem.position.set(0, 0.48, 0.54);
   bin.add(binBody, binLid, emblem);
@@ -940,32 +1083,32 @@ export function buildIslandWorld(
   eastBridge.position.set(13.6, -0.05, 1.0);
   islandGroup.add(eastBridge);
 
-  const bDeck = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.24, 3.0), trimMat);
+  const bDeck = new THREE.Mesh(createBeveledBoxGeometry(5.6, 0.24, 3.0, 0.03), trimMat);
   bDeck.position.set(1.2, 0.08, 0);
   bDeck.receiveShadow = true;
   bDeck.castShadow = true;
   eastBridge.add(bDeck);
 
   [-1.36, 1.36].forEach((bz) => {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.14, 0.14), trimMat);
+    const rail = new THREE.Mesh(createBeveledBoxGeometry(5.6, 0.14, 0.14, 0.02), trimMat);
     rail.position.set(1.2, 0.72, bz);
     eastBridge.add(rail);
     [-1.2, 0.8, 2.8].forEach((bx) => {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.86, 0.18), trimMat);
+      const post = new THREE.Mesh(createBeveledBoxGeometry(0.18, 0.86, 0.18, 0.025), trimMat);
       post.position.set(bx, 0.42, bz);
       eastBridge.add(post);
     });
   });
 
   // Welcoming stone/lantern bridge archway + directional signpost
-  const signPost = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.65, 0.18), trimMat);
+  const signPost = new THREE.Mesh(createBeveledBoxGeometry(0.18, 1.65, 0.18, 0.02), trimMat);
   signPost.position.set(-1.4, 0.82, -1.75);
   const signBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(1.3, 0.52, 0.12),
-    new THREE.MeshStandardMaterial({ color: 0xf6d58e, roughness: 0.75 })
+    createBeveledBoxGeometry(1.3, 0.52, 0.12, 0.02),
+    new THREE.MeshStandardMaterial({ color: 0xf6d58e, normalMap: textures.woodNormal, normalScale: new THREE.Vector2(0.3, 0.3), roughness: 0.72 })
   );
   signBoard.position.set(-1.25, 1.48, -1.75);
-  const bridgeBulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), winGlowMat);
+  const bridgeBulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), winGlowMat);
   bridgeBulb.position.set(-1.2, 0.96, 1.36);
   const bridgeLight = new THREE.PointLight(0xffbe66, 0.45, 9);
   bridgeLight.position.set(-1.2, 1.15, 1.36);
@@ -975,9 +1118,9 @@ export function buildIslandWorld(
   // Stepping stones leading from the garden right side to East Bridge
   [
     [8.2, 1.0], [9.8, 1.0], [11.4, 1.0],
-  ].forEach(([sx, sz]) => {
-    const step = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.68, 0.1, 8), stoneMat);
-    step.scale.set(1.2, 1, 0.85);
+  ].forEach(([sx, sz], i) => {
+    const step = new THREE.Mesh(createOrganicRockGeometry(0.65, 1, 60 + i, 0.16), stoneMat);
+    step.scale.set(1.18, 1, 0.85);
     step.position.set(sx, 0.02, sz);
     step.receiveShadow = true;
     islandGroup.add(step);
@@ -988,12 +1131,12 @@ export function buildIslandWorld(
   bridgeHit.userData = { kind: 'town_enter' };
   islandGroup.add(bridgeHit);
 
-  // 11. Southern Wooden Pier + Rowboat + Diving Buoy ("Selam Terumbu Karang")
+  // 11. Southern Wooden Pier + Sculpted Rowboat
   const pier = new THREE.Group();
   pier.position.set(0, -0.1, 10.6);
   islandGroup.add(pier);
 
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.22, 6.4), trimMat);
+  const deck = new THREE.Mesh(createBeveledBoxGeometry(2.5, 0.22, 6.4, 0.03), trimMat);
   deck.position.set(0, 0.08, 2.8);
   deck.receiveShadow = true;
   deck.castShadow = true;
@@ -1001,14 +1144,14 @@ export function buildIslandWorld(
 
   [-1.08, 1.08].forEach((px) => {
     [0.5, 2.8, 5.4].forEach((pz) => {
-      const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.9, 8), trimMat);
+      const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.9, 9), trimMat);
       piling.position.set(px, -0.45, pz);
       piling.castShadow = true;
       pier.add(piling);
     });
   });
 
-  const pierBulb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), winGlowMat);
+  const pierBulb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), winGlowMat);
   pierBulb.position.set(1.08, 0.68, 5.4);
   pier.add(pierBulb);
   const pierLight = new THREE.PointLight(0xffbe66, 0.35, 9);
@@ -1021,21 +1164,47 @@ export function buildIslandWorld(
   dockHit.userData = { kind: 'fish' };
   islandGroup.add(dockHit);
 
-  // Bobbing rowboat
+  // Sculpted bobbing cartoon rowboat (curved boat hull ExtrudeGeometry instead of box!)
   const boat = new THREE.Group();
   boat.position.set(-3.4, -0.68, 15.6);
   boat.rotation.y = -0.3;
+  const boatShape = new THREE.Shape();
+  boatShape.moveTo(0, -1.28);
+  boatShape.quadraticCurveTo(0.68, -0.65, 0.6, 0.85);
+  boatShape.quadraticCurveTo(0.55, 1.24, 0, 1.26);
+  boatShape.quadraticCurveTo(-0.55, 1.24, -0.6, 0.85);
+  boatShape.quadraticCurveTo(-0.68, -0.65, 0, -1.28);
+  const hullGeo = new THREE.ExtrudeGeometry(boatShape, {
+    depth: 0.38,
+    bevelEnabled: true,
+    bevelThickness: 0.06,
+    bevelSize: 0.05,
+    bevelSegments: 2,
+    curveSegments: 12,
+  });
+  hullGeo.rotateX(Math.PI / 2);
   const hull = new THREE.Mesh(
-    new THREE.BoxGeometry(1.15, 0.42, 2.35),
-    new THREE.MeshStandardMaterial({ color: 0xf4ece1, roughness: 0.7 })
+    hullGeo,
+    new THREE.MeshPhysicalMaterial({ color: 0xf7efe4, roughness: 0.42, clearcoat: 0.35 })
   );
+  hull.position.y = 0.22;
+  hull.castShadow = true;
+  const trimGeo = new THREE.ExtrudeGeometry(boatShape, {
+    depth: 0.09,
+    bevelEnabled: true,
+    bevelThickness: 0.025,
+    bevelSize: 0.05,
+    bevelSegments: 1,
+    curveSegments: 12,
+  });
+  trimGeo.rotateX(Math.PI / 2);
   const boatTrim = new THREE.Mesh(
-    new THREE.BoxGeometry(1.22, 0.12, 2.42),
-    new THREE.MeshStandardMaterial({ color: 0xff6b5d, roughness: 0.6 })
+    trimGeo,
+    new THREE.MeshPhysicalMaterial({ color: 0xff6b5d, roughness: 0.36, clearcoat: 0.45 })
   );
-  boatTrim.position.y = 0.2;
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.1, 0.45), trimMat);
-  seat.position.y = 0.08;
+  boatTrim.position.y = 0.26;
+  const seat = new THREE.Mesh(createBeveledBoxGeometry(1.02, 0.1, 0.4, 0.02), trimMat);
+  seat.position.y = 0.12;
   boat.add(hull, boatTrim, seat);
   islandGroup.add(boat);
 
@@ -1074,7 +1243,7 @@ export function buildIslandWorld(
     festivalLanterns.push(lg);
   }
 
-  // 14. Swaying Palm Trees framing expanded island
+  // 14. Swaying Palm Trees with 3D curved V-ribbed fronds framing expanded island
   [
     [-14.6, -5.8, 1.15, 0.32, 0.4],
     [-13.0, 8.2, 1.0, 0.28, 1.4],
@@ -1084,7 +1253,7 @@ export function buildIslandWorld(
     [7.2, -9.8, 1.12, 0.28, -0.8],
     [13.6, -2.6, 0.95, 0.3, -1.9],
   ].forEach(([x, z, sc, lean, rotY]) => {
-    const palm = createLushPalm(sc, lean, palmLeafMat, palmLeafLightMat);
+    const palm = createLushPalm(sc, lean, palmLeafMat, palmLeafLightMat, textures);
     palm.position.set(x, -0.1, z);
     palm.rotation.y = rotY;
     islandGroup.add(palm);
@@ -1092,13 +1261,13 @@ export function buildIslandWorld(
     palms.push(palm);
   });
 
-  // Outer coastal beach boulders for scenic depth (outside walkable ellipse)
-  const coastalRockMat = new THREE.MeshStandardMaterial({ color: 0x8f9aa4, roughness: 0.92 });
+  // Outer sculpted organic coastal boulders for scenic depth (outside walkable ellipse)
+  const coastalRockMat = makeCartoonStoneMat(0x96a2ac, textures);
   [
     [-17.0, 4.5, 1.05], [-15.8, -9.5, 1.2], [16.8, -8.0, 1.1], [15.4, 9.6, 0.95], [7.8, 12.2, 0.85],
-  ].forEach(([rx, rz, sc]) => {
-    const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95 * sc, 0), coastalRockMat);
-    boulder.scale.set(1.25, 0.72, 1.05);
+  ].forEach(([rx, rz, sc], idx) => {
+    const boulder = new THREE.Mesh(createOrganicRockGeometry(1.0 * sc, 1, 200 + idx * 13, 0.72), coastalRockMat);
+    boulder.scale.set(1.22, 1.0, 1.05);
     boulder.position.set(rx, -0.35, rz);
     boulder.castShadow = true;
     boulder.receiveShadow = true;

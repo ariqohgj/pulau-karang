@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import { createNpcCharacter, createShopkeeperSari, type NpcRig } from './character';
 import {
+  createBeveledBoxGeometry,
+  createCurvedAwningGroup,
   createFoamBorder,
   createIslandSlab,
+  createLathedColumnGeometry,
   createLushFlowerBed,
   createLushPalm,
   createProduceCrate,
+  makeCartoonPlasterMat,
+  makeCartoonStoneMat,
 } from './meshKit';
 import type { BoxCollider, CircleCollider } from './collision';
 import type { TextureBundle } from './textures';
@@ -62,47 +67,51 @@ function createFestivalStall(
   rotY: number,
   stripeColor: number,
   produceColor: number,
-  trimMat: THREE.Material
+  trimMat: THREE.Material,
+  textures: TextureBundle
 ): THREE.Group {
   const stall = new THREE.Group();
   stall.position.set(x, 0, z);
   stall.rotation.y = rotY;
 
-  const counter = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.92, 1.05), trimMat);
+  const counter = new THREE.Mesh(createBeveledBoxGeometry(2.6, 0.92, 1.05, 0.03), trimMat);
   counter.position.set(0, 0.46, 0);
   counter.castShadow = true;
   counter.receiveShadow = true;
 
   const cloth = new THREE.Mesh(
-    new THREE.BoxGeometry(2.7, 0.12, 1.15),
-    new THREE.MeshStandardMaterial({ color: 0xfff8ea, roughness: 0.65 })
+    createBeveledBoxGeometry(2.72, 0.13, 1.16, 0.025),
+    new THREE.MeshStandardMaterial({
+      color: 0xfff8ea,
+      map: textures.fabric,
+      normalMap: textures.fabricNormal,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.78,
+    })
   );
   cloth.position.set(0, 0.94, 0);
 
   // Corner poles
   [-1.2, 1.2].forEach((px) => {
     [-0.45, 0.45].forEach((pz) => {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 2.35, 6), trimMat);
-      pole.position.set(px, 1.18, pz);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.062, 2.42, 8), trimMat);
+      pole.position.set(px, 1.21, pz);
       pole.castShadow = true;
       stall.add(pole);
     });
   });
 
-  // Slanted striped canopy roof
-  const canopy = new THREE.Mesh(
-    new THREE.BoxGeometry(3.0, 0.14, 1.75),
-    new THREE.MeshStandardMaterial({ color: stripeColor, roughness: 0.55 })
-  );
-  canopy.position.set(0, 2.38, 0);
-  canopy.rotation.x = 0.14;
-  canopy.castShadow = true;
-
-  const trimBand = new THREE.Mesh(
-    new THREE.BoxGeometry(3.04, 0.18, 0.12),
-    new THREE.MeshStandardMaterial({ color: 0xfff4db, roughness: 0.6 })
-  );
-  trimBand.position.set(0, 2.24, 0.85);
+  // Curved scalloped festival awning roof
+  const awningMat = new THREE.MeshStandardMaterial({
+    color: stripeColor,
+    map: textures.fabric,
+    normalMap: textures.awningNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.68,
+    side: THREE.DoubleSide,
+  });
+  const canopy = createCurvedAwningGroup(3.05, 1.65, awningMat, trimMat);
+  canopy.position.set(0, 2.75, -0.78);
 
   const crate = createProduceCrate(trimMat, produceColor);
   crate.position.set(-0.65, 0.96, 0);
@@ -112,7 +121,7 @@ function createFestivalStall(
   crate2.position.set(0.65, 0.96, 0);
   crate2.scale.setScalar(0.6);
 
-  stall.add(counter, cloth, canopy, trimBand, crate, crate2);
+  stall.add(counter, cloth, canopy, crate, crate2);
   stall.traverse((o) => {
     o.userData = { kind: 'festival_stage' };
   });
@@ -122,14 +131,14 @@ function createFestivalStall(
 function createWoodenBench(trimMat: THREE.Material, x: number, z: number): THREE.Group {
   const b = new THREE.Group();
   b.position.set(x, 0, z);
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.1, 0.56), trimMat);
+  const seat = new THREE.Mesh(createBeveledBoxGeometry(1.72, 0.11, 0.56, 0.02), trimMat);
   seat.position.y = 0.42;
   seat.castShadow = true;
-  const back = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.42, 0.08), trimMat);
+  const back = new THREE.Mesh(createBeveledBoxGeometry(1.72, 0.42, 0.09, 0.02), trimMat);
   back.position.set(0, 0.72, 0.24);
-  const legMat = new THREE.MeshStandardMaterial({ color: 0x3b444d, roughness: 0.65 });
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x3b444d, metalness: 0.55, roughness: 0.42 });
   [-0.7, 0.7].forEach((lx) => {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.42, 0.48), legMat);
+    const leg = new THREE.Mesh(createBeveledBoxGeometry(0.1, 0.42, 0.48, 0.015), legMat);
     leg.position.set(lx, 0.21, 0);
     b.add(leg);
   });
@@ -141,13 +150,57 @@ export function buildPlazaZone(textures: TextureBundle): PlazaZoneRefs {
   const group = new THREE.Group();
   group.visible = false;
 
-  const trimMat = new THREE.MeshStandardMaterial({ map: textures.wood, roughness: 0.82 });
-  const sandMat = new THREE.MeshStandardMaterial({ map: textures.sand, roughness: 0.92 });
-  const grassMat = new THREE.MeshStandardMaterial({ map: textures.grass, roughness: 0.88 });
-  const cobbleMat = new THREE.MeshStandardMaterial({ map: textures.cobble, roughness: 0.82 });
-  const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x3fa84e, roughness: 0.72, side: THREE.DoubleSide });
-  const palmLeafLightMat = new THREE.MeshStandardMaterial({ color: 0x57bf58, roughness: 0.7, side: THREE.DoubleSide });
-  const bushLeafMat = new THREE.MeshStandardMaterial({ color: 0x45a34e, roughness: 0.84 });
+  const trimMat = new THREE.MeshStandardMaterial({
+    map: textures.wood,
+    normalMap: textures.woodNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: textures.woodRough,
+    roughness: 0.82,
+  });
+  const sandMat = new THREE.MeshStandardMaterial({
+    map: textures.sand,
+    normalMap: textures.sandNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: textures.sandRough,
+    roughness: 0.92,
+  });
+  const grassMat = new THREE.MeshStandardMaterial({
+    map: textures.grass,
+    normalMap: textures.grassNormal,
+    normalScale: new THREE.Vector2(0.52, 0.52),
+    roughnessMap: textures.grassRough,
+    roughness: 0.88,
+  });
+  const cobbleMat = new THREE.MeshStandardMaterial({
+    map: textures.cobble,
+    normalMap: textures.cobbleNormal,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughnessMap: textures.cobbleRough,
+    roughness: 0.82,
+  });
+  const palmLeafMat = new THREE.MeshStandardMaterial({
+    color: 0x3eb04e,
+    map: textures.foliage,
+    normalMap: textures.foliageNormal,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughness: 0.64,
+    side: THREE.DoubleSide,
+  });
+  const palmLeafLightMat = new THREE.MeshStandardMaterial({
+    color: 0x5cc95c,
+    map: textures.foliage,
+    normalMap: textures.foliageNormal,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughness: 0.6,
+    side: THREE.DoubleSide,
+  });
+  const bushLeafMat = new THREE.MeshStandardMaterial({
+    color: 0x45ab4e,
+    map: textures.foliage,
+    normalMap: textures.foliageNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.76,
+  });
   const leafMats = [palmLeafMat, palmLeafLightMat, bushLeafMat];
   const palms: THREE.Group[] = [];
   const lanternBulbs: THREE.MeshStandardMaterial[] = [];
@@ -155,11 +208,15 @@ export function buildPlazaZone(textures: TextureBundle): PlazaZoneRefs {
 
   const waterMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(190, 190),
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       map: textures.water,
-      color: 0x2ec4d9,
-      roughness: 0.16,
-      metalness: 0.14,
+      normalMap: textures.waterNormal,
+      normalScale: new THREE.Vector2(0.5, 0.5),
+      color: 0x2ec8de,
+      roughness: 0.14,
+      metalness: 0.06,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.14,
       transparent: true,
       opacity: 0.94,
     })
@@ -182,11 +239,11 @@ export function buildPlazaZone(textures: TextureBundle): PlazaZoneRefs {
 
   // Grand stone circular courtyard in the middle of Lapangan Kota
   const ringCurb = new THREE.Mesh(
-    new THREE.CylinderGeometry(5.1, 5.2, 0.06, 32),
-    new THREE.MeshStandardMaterial({ color: 0xcabfaa, roughness: 0.88 })
+    new THREE.CylinderGeometry(5.1, 5.2, 0.06, 34),
+    makeCartoonStoneMat(0xd0c6b2, textures)
   );
   ringCurb.position.set(0, 0.01, 0.6);
-  const ringCobble = new THREE.Mesh(new THREE.CylinderGeometry(4.75, 4.75, 0.08, 32), cobbleMat);
+  const ringCobble = new THREE.Mesh(new THREE.CylinderGeometry(4.75, 4.75, 0.08, 34), cobbleMat);
   ringCobble.position.set(0, 0.02, 0.6);
   ringCobble.receiveShadow = true;
   const centerPath = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.065, 2.8), cobbleMat);
@@ -200,16 +257,16 @@ export function buildPlazaZone(textures: TextureBundle): PlazaZoneRefs {
   // West Bridge back to Kota Karang ("← Kota")
   const bridge = new THREE.Group();
   bridge.position.set(-12.6, -0.04, 0.8);
-  const bDeck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.24, 3.0), trimMat);
+  const bDeck = new THREE.Mesh(createBeveledBoxGeometry(4.2, 0.24, 3.0, 0.03), trimMat);
   bDeck.receiveShadow = true;
   bDeck.castShadow = true;
   bridge.add(bDeck);
   [-1.38, 1.38].forEach((bz) => {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.14, 0.14), trimMat);
+    const rail = new THREE.Mesh(createBeveledBoxGeometry(4.2, 0.14, 0.14, 0.02), trimMat);
     rail.position.set(0, 0.68, bz);
     bridge.add(rail);
     [-1.6, 0, 1.6].forEach((bx) => {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.86, 0.18), trimMat);
+      const post = new THREE.Mesh(createBeveledBoxGeometry(0.18, 0.86, 0.18, 0.025), trimMat);
       post.position.set(bx, 0.36, bz);
       bridge.add(post);
     });
@@ -220,47 +277,56 @@ export function buildPlazaZone(textures: TextureBundle): PlazaZoneRefs {
   bridge.add(bridgeHit);
   group.add(bridge);
 
-  // Grand Festival Stage & Podium (North side)
+  // Grand Festival Stage & Podium (North side — turned Lathe columns & beveled stage deck!)
   const stage = new THREE.Group();
   stage.position.set(0, 0, -6.15);
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.65, 3.1), trimMat);
+  const deck = new THREE.Mesh(createBeveledBoxGeometry(8.2, 0.65, 3.1, 0.04), trimMat);
   deck.position.y = 0.32;
   deck.castShadow = true;
   deck.receiveShadow = true;
   const carpet = new THREE.Mesh(
-    new THREE.BoxGeometry(7.2, 0.06, 2.2),
-    new THREE.MeshStandardMaterial({ color: 0xd94848, roughness: 0.78 })
+    createBeveledBoxGeometry(7.2, 0.07, 2.2, 0.015),
+    new THREE.MeshStandardMaterial({
+      color: 0xd94848,
+      map: textures.fabric,
+      normalMap: textures.fabricNormal,
+      normalScale: new THREE.Vector2(0.5, 0.5),
+      roughness: 0.82,
+    })
   );
   carpet.position.set(0, 0.66, 0.15);
   // Wide front stairs
-  const step = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.32, 0.55), trimMat);
+  const step = new THREE.Mesh(createBeveledBoxGeometry(2.6, 0.32, 0.55, 0.03), trimMat);
   step.position.set(0, 0.16, 1.72);
-  // Four tall stage pillars + festive gable canopy
+  // Four turned stage columns + festive canopy roof
+  const stageColGeo = createLathedColumnGeometry(0.15, 0.125, 3.45);
   [-3.7, 3.7].forEach((px) => {
-    const pFront = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 3.5, 8), trimMat);
-    pFront.position.set(px, 2.35, 1.1);
-    const pBack = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 3.5, 8), trimMat);
-    pBack.position.set(px, 2.35, -1.1);
+    const pFront = new THREE.Mesh(stageColGeo, trimMat);
+    pFront.position.set(px, 0.62, 1.1);
+    pFront.castShadow = true;
+    const pBack = new THREE.Mesh(stageColGeo, trimMat);
+    pBack.position.set(px, 0.62, -1.1);
+    pBack.castShadow = true;
     stage.add(pFront, pBack);
   });
   const backdrop = new THREE.Mesh(
-    new THREE.BoxGeometry(7.4, 2.3, 0.2),
-    new THREE.MeshStandardMaterial({ color: 0xfff3dc, roughness: 0.85 })
+    createBeveledBoxGeometry(7.4, 2.3, 0.22, 0.03),
+    makeCartoonPlasterMat(0xfff4de, textures)
   );
   backdrop.position.set(0, 1.85, -1.15);
   const roof = new THREE.Mesh(
-    new THREE.BoxGeometry(8.6, 0.22, 3.2),
-    new THREE.MeshStandardMaterial({ color: 0xe05246, roughness: 0.52 })
+    createBeveledBoxGeometry(8.65, 0.24, 3.25, 0.04),
+    new THREE.MeshPhysicalMaterial({ color: 0xe35446, map: textures.roofNeutral, normalMap: textures.roofNormal, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.52, clearcoat: 0.35 })
   );
-  roof.position.set(0, 4.05, 0);
+  roof.position.set(0, 4.08, 0);
   roof.rotation.x = 0.08;
   roof.castShadow = true;
   // Center wooden announcer podium
-  const podium = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.05, 0.65), trimMat);
+  const podium = new THREE.Mesh(createBeveledBoxGeometry(0.86, 1.05, 0.65, 0.03), trimMat);
   podium.position.set(0, 1.15, 0.8);
   const goldCrest = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.28, 0),
-    new THREE.MeshStandardMaterial({ color: 0xffd147, metalness: 0.6, roughness: 0.28 })
+    new THREE.MeshStandardMaterial({ color: 0xffd247, metalness: 0.86, roughness: 0.2 })
   );
   goldCrest.position.set(0, 2.3, -1.0);
   stage.add(deck, carpet, step, backdrop, roof, podium, goldCrest);
@@ -275,18 +341,18 @@ export function buildPlazaZone(textures: TextureBundle): PlazaZoneRefs {
 
   // Four colorful festival stalls flanking east & west
   group.add(
-    createFestivalStall(-7.4, -2.15, Math.PI * 0.48, 0xe05a47, 0xef4d60, trimMat),
-    createFestivalStall(-7.4, 4.15, Math.PI * 0.48, 0x2fa8c9, 0x56ccf2, trimMat),
-    createFestivalStall(7.4, -2.15, -Math.PI * 0.48, 0x46a858, 0x73d15e, trimMat),
-    createFestivalStall(7.4, 4.15, -Math.PI * 0.48, 0xf0a630, 0xffd166, trimMat)
+    createFestivalStall(-7.4, -2.15, Math.PI * 0.48, 0xe05a47, 0xef4d60, trimMat, textures),
+    createFestivalStall(-7.4, 4.15, Math.PI * 0.48, 0x2fa8c9, 0x56ccf2, trimMat, textures),
+    createFestivalStall(7.4, -2.15, -Math.PI * 0.48, 0x46a858, 0x73d15e, trimMat, textures),
+    createFestivalStall(7.4, 4.15, -Math.PI * 0.48, 0xf0a630, 0xffd166, trimMat, textures)
   );
 
-  // Picnic blankets on lawn & wooden benches
-  const blanketMat1 = new THREE.MeshStandardMaterial({ color: 0xff8c69, roughness: 0.9 });
-  const blanketMat2 = new THREE.MeshStandardMaterial({ color: 0x67d5b5, roughness: 0.9 });
-  const bl1 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.04, 1.5), blanketMat1);
+  // Woven picnic blankets on lawn & wooden benches
+  const blanketMat1 = new THREE.MeshStandardMaterial({ color: 0xff8c69, map: textures.fabric, normalMap: textures.fabricNormal, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.88 });
+  const blanketMat2 = new THREE.MeshStandardMaterial({ color: 0x67d5b5, map: textures.fabric, normalMap: textures.fabricNormal, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.88 });
+  const bl1 = new THREE.Mesh(createBeveledBoxGeometry(2.2, 0.05, 1.5, 0.015), blanketMat1);
   bl1.position.set(-4.2, 0.025, 1.9);
-  const bl2 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.04, 1.5), blanketMat2);
+  const bl2 = new THREE.Mesh(createBeveledBoxGeometry(2.2, 0.05, 1.5, 0.015), blanketMat2);
   bl2.position.set(4.2, 0.025, 1.9);
   group.add(bl1, bl2, createWoodenBench(trimMat, -2.7, 4.8), createWoodenBench(trimMat, 2.7, 4.8));
 
@@ -300,10 +366,10 @@ export function buildPlazaZone(textures: TextureBundle): PlazaZoneRefs {
     [4.6, 3.4],
   ];
   poleCoords.forEach(([px, pz]) => {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 3.4, 7), trimMat);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 3.4, 8), trimMat);
     pole.position.set(px, 1.7, pz);
     pole.castShadow = true;
-    const topGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), bulbMat);
+    const topGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), bulbMat);
     topGlobe.position.set(px, 3.48, pz);
     const light = new THREE.PointLight(0xffcb6b, 0.9, 12);
     light.position.set(px, 3.2, pz);
@@ -332,14 +398,14 @@ export function buildPlazaZone(textures: TextureBundle): PlazaZoneRefs {
   }
   group.add(festivalBanner);
 
-  // Corner lush swaying palms & colorful flowerbeds
+  // Corner lush swaying palms with 3D curved V-ribbed fronds & colorful flowerbeds
   [
     [-10.2, -6.2, 1.05, 0.28, 0.6],
     [10.2, -6.2, 1.1, 0.3, -2.4],
     [-10.0, 6.4, 0.96, 0.26, 1.2],
     [10.0, 6.4, 0.98, 0.28, -1.6],
   ].forEach(([px, pz, sc, lean, ry]) => {
-    const p = createLushPalm(sc, lean, palmLeafMat, palmLeafLightMat);
+    const p = createLushPalm(sc, lean, palmLeafMat, palmLeafLightMat, textures);
     p.position.set(px, -0.05, pz);
     p.rotation.y = ry;
     group.add(p);

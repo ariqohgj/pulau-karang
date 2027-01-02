@@ -434,12 +434,24 @@ function buildHumanBase(p: HumanProportions, shadowTex: THREE.Texture): HumanBas
   body.scale.setScalar(p.heightScale);
   root.add(body);
 
-  const skinMat = makeMat(p.skinColor, 0.64);
-  const topMat = makeMat(p.topColor, 0.72);
-  const pantsMat = makeMat(p.pantsColor, 0.76);
-  const shoeMat = makeMat(p.shoeColor, 0.72);
-  const soleMat = makeMat(p.shoeSoleColor, 0.85);
-  const hairMat = makeMat(p.hairColor, 0.78);
+  const skinMat = makeMat(p.skinColor, 0.68);
+  const topMat = makeMat(p.topColor, 0.76);
+  const pantsMat = makeMat(p.pantsColor, 0.78);
+  const shoeMat = new THREE.MeshPhysicalMaterial({
+    color: p.shoeColor,
+    roughness: 0.48,
+    metalness: 0.04,
+    clearcoat: 0.24,
+    clearcoatRoughness: 0.35,
+  });
+  const soleMat = makeMat(p.shoeSoleColor, 0.86);
+  const hairMat = new THREE.MeshPhysicalMaterial({
+    color: p.hairColor,
+    roughness: 0.58,
+    metalness: 0.02,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.48,
+  });
   const sockMat = p.sockColor !== undefined ? makeMat(p.sockColor, 0.82) : null;
 
   // Sculpted humanoid torso

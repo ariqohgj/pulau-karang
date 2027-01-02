@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { createNpcCharacter, createShopkeeperSari, type NpcRig } from './character';
 import {
   createAnvilOnStump,
+  createBeveledBoxGeometry,
+  createCurvedAwningGroup,
   createFoamBorder,
   createIslandSlab,
   createLushFlowerBed,
@@ -10,6 +12,7 @@ import {
   createSculptedFountain,
   createSculptedMineArch,
   createTownHouse,
+  makeCartoonStoneMat,
 } from './meshKit';
 import type { TextureBundle } from './textures';
 
@@ -102,24 +105,54 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
   const group = new THREE.Group();
   group.visible = false;
 
-  const trimMat = new THREE.MeshStandardMaterial({ map: textures.wood, roughness: 0.82 });
-  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xffefc1, emissive: 0xffb84d, emissiveIntensity: 0.25 });
-  const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x3fa84e, roughness: 0.72, side: THREE.DoubleSide });
-  const palmLeafLightMat = new THREE.MeshStandardMaterial({ color: 0x57bf58, roughness: 0.7, side: THREE.DoubleSide });
-  const bushLeafMat = new THREE.MeshStandardMaterial({ color: 0x45a34e, roughness: 0.84 });
+  const trimMat = new THREE.MeshStandardMaterial({
+    map: textures.wood,
+    normalMap: textures.woodNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: textures.woodRough,
+    roughness: 0.82,
+  });
+  const bulbMat = new THREE.MeshStandardMaterial({ color: 0xffefc1, emissive: 0xffb84d, emissiveIntensity: 0.25, roughness: 0.25 });
+  const palmLeafMat = new THREE.MeshStandardMaterial({
+    color: 0x3eb04e,
+    map: textures.foliage,
+    normalMap: textures.foliageNormal,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughness: 0.64,
+    side: THREE.DoubleSide,
+  });
+  const palmLeafLightMat = new THREE.MeshStandardMaterial({
+    color: 0x5cc95c,
+    map: textures.foliage,
+    normalMap: textures.foliageNormal,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughness: 0.6,
+    side: THREE.DoubleSide,
+  });
+  const bushLeafMat = new THREE.MeshStandardMaterial({
+    color: 0x45ab4e,
+    map: textures.foliage,
+    normalMap: textures.foliageNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.76,
+  });
   const leafMats: THREE.MeshStandardMaterial[] = [palmLeafMat, palmLeafLightMat, bushLeafMat];
   const lampLights: THREE.PointLight[] = [];
   const lampBulbs: THREE.MeshStandardMaterial[] = [bulbMat];
   const palms: THREE.Group[] = [];
 
-  // Ocean framing the coastal town
+  // Ocean framing the coastal town (glittering cartoon-PBR clearcoat water)
   const waterMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(190, 190),
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshPhysicalMaterial({
       map: textures.water,
-      color: 0x2ec4d9,
-      roughness: 0.16,
-      metalness: 0.14,
+      normalMap: textures.waterNormal,
+      normalScale: new THREE.Vector2(0.5, 0.5),
+      color: 0x2ec8de,
+      roughness: 0.14,
+      metalness: 0.06,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.14,
       transparent: true,
       opacity: 0.94,
     })
@@ -133,12 +166,24 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
   foamRing.position.set(0, -0.86, -0.5);
   group.add(foamRing);
 
-  const sandMat = new THREE.MeshStandardMaterial({ map: textures.sand, roughness: 0.92 });
+  const sandMat = new THREE.MeshStandardMaterial({
+    map: textures.sand,
+    normalMap: textures.sandNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: textures.sandRough,
+    roughness: 0.92,
+  });
   const sandBase = createIslandSlab(15.6, 11.2, 4.2, 1.0, sandMat);
   sandBase.position.set(0, -0.42, -0.5);
   group.add(sandBase);
 
-  const grassMat = new THREE.MeshStandardMaterial({ map: textures.grass, roughness: 0.88 });
+  const grassMat = new THREE.MeshStandardMaterial({
+    map: textures.grass,
+    normalMap: textures.grassNormal,
+    normalScale: new THREE.Vector2(0.52, 0.52),
+    roughnessMap: textures.grassRough,
+    roughness: 0.88,
+  });
   const grassGround = createIslandSlab(14.1, 9.7, 3.6, 0.36, grassMat);
   grassGround.position.set(0, -0.15, -1.0);
   group.add(grassGround);
@@ -154,10 +199,16 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
     group.add(pad);
   };
 
-  // Cobblestone Central Square & Village Avenues with subtle stone border curbs
-  const cobbleMat = new THREE.MeshStandardMaterial({ map: textures.cobble, roughness: 0.85 });
-  const curbMat = new THREE.MeshStandardMaterial({ color: 0xc8c0b2, roughness: 0.88 });
-  const plazaCurb = new THREE.Mesh(new THREE.BoxGeometry(11.8, 0.055, 9.5), curbMat);
+  // Cobblestone Central Square & Village Avenues with PBR stone normal/roughness & beveled curbs
+  const cobbleMat = new THREE.MeshStandardMaterial({
+    map: textures.cobble,
+    normalMap: textures.cobbleNormal,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughnessMap: textures.cobbleRough,
+    roughness: 0.84,
+  });
+  const curbMat = makeCartoonStoneMat(0xd0c7b8, textures);
+  const plazaCurb = new THREE.Mesh(createBeveledBoxGeometry(11.8, 0.06, 9.5, 0.02, 0.5), curbMat);
   plazaCurb.position.set(0, 0.0, 0.6);
   const plaza = new THREE.Mesh(new THREE.BoxGeometry(11.3, 0.075, 9.0), cobbleMat);
   plaza.position.set(0, 0.008, 0.6);
@@ -175,26 +226,26 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
   // West Bridge back to Farm Homestead ("← Kebun")
   const bridge = new THREE.Group();
   bridge.position.set(-14.2, -0.04, 1.0);
-  const bDeck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.24, 3.0), trimMat);
+  const bDeck = new THREE.Mesh(createBeveledBoxGeometry(4.4, 0.24, 3.0, 0.03), trimMat);
   bDeck.receiveShadow = true;
   bDeck.castShadow = true;
   bridge.add(bDeck);
   [-1.38, 1.38].forEach((bz) => {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.14, 0.14), trimMat);
+    const rail = new THREE.Mesh(createBeveledBoxGeometry(4.4, 0.14, 0.14, 0.02), trimMat);
     rail.position.set(0, 0.68, bz);
     bridge.add(rail);
     [-1.7, 0, 1.7].forEach((bx) => {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.86, 0.18), trimMat);
+      const post = new THREE.Mesh(createBeveledBoxGeometry(0.18, 0.86, 0.18, 0.025), trimMat);
       post.position.set(bx, 0.36, bz);
       post.castShadow = true;
       bridge.add(post);
     });
   });
-  const signPost = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.55, 0.16), trimMat);
+  const signPost = new THREE.Mesh(createBeveledBoxGeometry(0.16, 1.55, 0.16, 0.02), trimMat);
   signPost.position.set(1.6, 0.78, -1.85);
   const signBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(1.15, 0.46, 0.12),
-    new THREE.MeshStandardMaterial({ color: 0xf6d58e, roughness: 0.75 })
+    createBeveledBoxGeometry(1.15, 0.46, 0.12, 0.02),
+    new THREE.MeshStandardMaterial({ color: 0xf6d58e, normalMap: textures.woodNormal, normalScale: new THREE.Vector2(0.3, 0.3), roughness: 0.72 })
   );
   signBoard.position.set(1.6, 1.35, -1.85);
   bridge.add(signPost, signBoard);
@@ -207,21 +258,21 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
   // East Festival Bridge & Arch to Lapangan Kota ("Lapangan →")
   const plazaBridge = new THREE.Group();
   plazaBridge.position.set(14.2, -0.04, 1.0);
-  const pbDeck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.24, 3.0), trimMat);
+  const pbDeck = new THREE.Mesh(createBeveledBoxGeometry(4.4, 0.24, 3.0, 0.03), trimMat);
   pbDeck.receiveShadow = true;
   pbDeck.castShadow = true;
   plazaBridge.add(pbDeck);
   [-1.38, 1.38].forEach((bz) => {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.14, 0.14), trimMat);
+    const rail = new THREE.Mesh(createBeveledBoxGeometry(4.4, 0.14, 0.14, 0.02), trimMat);
     rail.position.set(0, 0.68, bz);
     plazaBridge.add(rail);
-    const archPost = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.8, 7), trimMat);
+    const archPost = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 2.8, 9), trimMat);
     archPost.position.set(-1.1, 1.4, bz);
     plazaBridge.add(archPost);
   });
   const archBeam = new THREE.Mesh(
-    new THREE.BoxGeometry(0.24, 0.34, 3.15),
-    new THREE.MeshStandardMaterial({ color: 0xe05a47, roughness: 0.55 })
+    createBeveledBoxGeometry(0.24, 0.34, 3.18, 0.03),
+    new THREE.MeshPhysicalMaterial({ color: 0xe35a47, roughness: 0.44, clearcoat: 0.3 })
   );
   archBeam.position.set(-1.1, 2.75, 0);
   plazaBridge.add(archBeam);
@@ -234,26 +285,26 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
   // South Wooden Boardwalk Pier to Tepi Pantai Karang ("Pantai ↓")
   const beachPier = new THREE.Group();
   beachPier.position.set(0, -0.02, 10.1);
-  const bpDeck = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 3.6), trimMat);
+  const bpDeck = new THREE.Mesh(createBeveledBoxGeometry(3.2, 0.22, 3.6, 0.03), trimMat);
   bpDeck.receiveShadow = true;
   bpDeck.castShadow = true;
   beachPier.add(bpDeck);
   [-1.48, 1.48].forEach((bx) => {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 3.6), trimMat);
+    const rail = new THREE.Mesh(createBeveledBoxGeometry(0.14, 0.14, 3.6, 0.02), trimMat);
     rail.position.set(bx, 0.68, 0);
     beachPier.add(rail);
     [-1.4, 1.4].forEach((bz) => {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.86, 0.18), trimMat);
+      const p = new THREE.Mesh(createBeveledBoxGeometry(0.18, 0.86, 0.18, 0.025), trimMat);
       p.position.set(bx, 0.36, bz);
       beachPier.add(p);
     });
   });
   const beachSign = new THREE.Mesh(
-    new THREE.BoxGeometry(1.15, 0.46, 0.12),
-    new THREE.MeshStandardMaterial({ color: 0x3ec6e8, roughness: 0.5 })
+    createBeveledBoxGeometry(1.15, 0.46, 0.12, 0.02),
+    new THREE.MeshPhysicalMaterial({ color: 0x3ec6e8, roughness: 0.42, clearcoat: 0.3 })
   );
   beachSign.position.set(1.85, 1.35, -1.4);
-  const beachSignPost = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.5, 0.14), trimMat);
+  const beachSignPost = new THREE.Mesh(createBeveledBoxGeometry(0.14, 1.5, 0.14, 0.02), trimMat);
   beachSignPost.position.set(1.85, 0.75, -1.4);
   const beachHit = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.8, 4.0), new THREE.MeshBasicMaterial({ visible: false }));
   beachHit.position.y = 0.9;
@@ -261,13 +312,13 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
   beachPier.add(beachSign, beachSignPost, beachHit);
   group.add(beachPier);
 
-  // Sculpted Central Town Fountain ("Alun-alun Karang")
-  const fountainBuilt = createSculptedFountain();
+  // Sculpted Central Town Fountain ("Alun-alun Karang") with turned Lathe stone & glistening water
+  const fountainBuilt = createSculptedFountain(textures);
   fountainBuilt.group.position.copy(TOWN_POIS.fountain);
   group.add(fountainBuilt.group);
   addShadowPad(TOWN_POIS.fountain.x, TOWN_POIS.fountain.z, 4.5, 4.5);
 
-  // North-West: Toko Bibit Sari (pitched roof, shutters, flower boxes, striped awning, produce crates)
+  // North-West: Toko Bibit Sari (glazed terracotta roof, curved scalloped striped awning, beveled crates)
   const sariBuilding = createTownHouse({
     w: 5.2,
     h: 2.8,
@@ -279,18 +330,21 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
     trimMat,
     winMat: bulbMat,
     roofTex: textures.roofNeutral,
+    textures,
     withFlowerBoxes: true,
     withSideWindows: true,
   });
   sariBuilding.position.set(TOWN_POIS.sariShop.x, 0, TOWN_POIS.sariShop.z - 0.8);
   addShadowPad(TOWN_POIS.sariShop.x, TOWN_POIS.sariShop.z - 0.8, 6.6, 5.2);
-  const sariAwning = new THREE.Mesh(
-    new THREE.BoxGeometry(3.6, 0.14, 1.32),
-    new THREE.MeshStandardMaterial({ map: textures.awning, roughness: 0.72 })
-  );
-  sariAwning.position.set(0, 2.28, 2.38);
-  sariAwning.rotation.x = 0.3;
-  sariAwning.castShadow = true;
+  const sariAwningMat = new THREE.MeshStandardMaterial({
+    map: textures.awning,
+    normalMap: textures.awningNormal,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughness: 0.72,
+    side: THREE.DoubleSide,
+  });
+  const sariAwning = createCurvedAwningGroup(3.85, 1.38, sariAwningMat, trimMat);
+  sariAwning.position.set(0, 2.74, 1.9);
   const crateRed = createProduceCrate(trimMat, 0xef4d60);
   crateRed.position.set(-2.0, 0, 2.15);
   const crateGold = createProduceCrate(trimMat, 0xf4be37);
@@ -313,7 +367,7 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
   group.add(sari.root);
 
   // North-Center: Sculpted Mine Cliff Arch ("Gua Tambang Karang")
-  const mineArch = createSculptedMineArch(trimMat, bulbMat, bushLeafMat);
+  const mineArch = createSculptedMineArch(trimMat, bulbMat, bushLeafMat, textures);
   mineArch.position.copy(TOWN_POIS.mineEntrance);
   addShadowPad(TOWN_POIS.mineEntrance.x, TOWN_POIS.mineEntrance.z - 0.2, 8.0, 5.2);
   const mineHit = new THREE.Mesh(new THREE.BoxGeometry(4.0, 3.2, 3.4), new THREE.MeshBasicMaterial({ visible: false }));
@@ -334,22 +388,23 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
     trimMat,
     winMat: bulbMat,
     roofTex: textures.roofNeutral,
+    textures,
     withSideWindows: true,
   });
   budiShop.position.set(TOWN_POIS.budiShop.x, 0, TOWN_POIS.budiShop.z - 0.8);
   addShadowPad(TOWN_POIS.budiShop.x, TOWN_POIS.budiShop.z - 0.8, 6.4, 5.0);
-  // Stone forge chimney on right side
+  // Beveled stone forge chimney on right side
   const forgeChimney = new THREE.Mesh(
-    new THREE.BoxGeometry(0.85, 4.6, 0.85),
-    new THREE.MeshStandardMaterial({ color: 0x858b94, roughness: 0.92 })
+    createBeveledBoxGeometry(0.88, 4.6, 0.88, 0.05, 0.6),
+    makeCartoonStoneMat(0x8d949e, textures)
   );
   forgeChimney.position.set(2.15, 2.3, -1.0);
   forgeChimney.castShadow = true;
-  const anvil = createAnvilOnStump(trimMat);
+  const anvil = createAnvilOnStump(trimMat, textures);
   anvil.position.set(-1.9, 0, 2.3);
   const hay1 = new THREE.Mesh(
-    new THREE.BoxGeometry(1.12, 0.54, 0.72),
-    new THREE.MeshStandardMaterial({ color: 0xf0c74d, roughness: 0.92 })
+    createBeveledBoxGeometry(1.12, 0.54, 0.72, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0xf2c94e, normalMap: textures.fabricNormal, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.9 })
   );
   hay1.position.set(1.9, 0.27, 2.25);
   hay1.castShadow = true;
@@ -358,12 +413,12 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
     new THREE.MeshStandardMaterial({ color: 0x9c6e44, roughness: 0.88 })
   );
   hayBand.position.set(1.9, 0.27, 2.25);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.3, 0.72, 10), trimMat);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.3, 0.72, 12), trimMat);
   barrel.position.set(-2.9, 0.36, 1.3);
   barrel.castShadow = true;
   const hoop = new THREE.Mesh(
-    new THREE.TorusGeometry(0.31, 0.03, 6, 12),
-    new THREE.MeshStandardMaterial({ color: 0x3b444d, metalness: 0.7 })
+    new THREE.TorusGeometry(0.31, 0.03, 7, 14),
+    new THREE.MeshStandardMaterial({ color: 0x434d58, metalness: 0.82, roughness: 0.26 })
   );
   hoop.rotation.x = Math.PI / 2;
   hoop.position.set(-2.9, 0.52, 1.3);
@@ -395,53 +450,60 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
     trimMat,
     winMat: bulbMat,
     roofTex: textures.roofNeutral,
+    textures,
     withFlowerBoxes: true,
   });
   cafeHut.position.set(1.4, 0, 0.8);
-  const cafeCounter = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.9, 0.92), trimMat);
+  const cafeCounter = new THREE.Mesh(createBeveledBoxGeometry(2.6, 0.9, 0.92, 0.03), trimMat);
   cafeCounter.position.set(-1.2, 0.45, -0.35);
   cafeCounter.castShadow = true;
   const counterTop = new THREE.Mesh(
-    new THREE.BoxGeometry(2.72, 0.1, 1.04),
-    new THREE.MeshStandardMaterial({ color: 0xfaf0df, roughness: 0.45 })
+    createBeveledBoxGeometry(2.74, 0.11, 1.06, 0.025),
+    new THREE.MeshPhysicalMaterial({ color: 0xfbf2e2, roughness: 0.34, clearcoat: 0.4 })
   );
   counterTop.position.set(-1.2, 0.92, -0.35);
   // Cups on counter
   [-1.7, -0.8].forEach((cx, i) => {
     const cup = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.06, 0.18, 7),
-      new THREE.MeshStandardMaterial({ color: i === 0 ? 0xffffff : 0x85d46e })
+      new THREE.CylinderGeometry(0.08, 0.06, 0.18, 9),
+      new THREE.MeshPhysicalMaterial({ color: i === 0 ? 0xffffff : 0x85d46e, roughness: 0.25, clearcoat: 0.65 })
     );
     cup.position.set(cx, 1.05, -0.35);
     cafe.add(cup);
   });
   const cafeSign = new THREE.Mesh(
-    new THREE.BoxGeometry(1.1, 0.56, 0.12),
-    new THREE.MeshStandardMaterial({ color: 0x3b2d22, roughness: 0.8 })
+    createBeveledBoxGeometry(1.1, 0.56, 0.12, 0.02),
+    new THREE.MeshStandardMaterial({ color: 0x3b2d22, roughness: 0.78 })
   );
   cafeSign.position.set(-0.2, 0.42, -0.92);
   // Patio table + scalloped striped umbrella + 2 wooden stools
-  const umbrellaPole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 2.2, 7), trimMat);
+  const umbrellaPole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 2.2, 8), trimMat);
   umbrellaPole.position.set(-2.2, 1.1, 1.45);
   const umbrella = new THREE.Mesh(
-    new THREE.ConeGeometry(1.5, 0.58, 8),
-    new THREE.MeshStandardMaterial({ map: textures.awning, roughness: 0.58 })
+    new THREE.ConeGeometry(1.52, 0.58, 12),
+    new THREE.MeshStandardMaterial({
+      map: textures.awning,
+      normalMap: textures.awningNormal,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.62,
+      side: THREE.DoubleSide,
+    })
   );
   umbrella.position.set(-2.2, 2.15, 1.45);
   umbrella.castShadow = true;
-  const table = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.54, 0.09, 14), trimMat);
+  const table = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.54, 0.09, 16), trimMat);
   table.position.set(-2.2, 0.66, 1.45);
-  const tableLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 0.64, 8), trimMat);
+  const tableLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 0.64, 10), trimMat);
   tableLeg.position.set(-2.2, 0.32, 1.45);
   [-0.78, 0.78].forEach((sx) => {
-    const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.38, 8), trimMat);
+    const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.38, 10), trimMat);
     stool.position.set(-2.2 + sx, 0.19, 1.45);
     stool.castShadow = true;
     cafe.add(stool);
   });
   // Warm patio string bulbs above Kafe Kelapa counter
   for (let i = -2; i <= 2; i++) {
-    const fg = new THREE.Mesh(new THREE.SphereGeometry(0.085, 7, 7), bulbMat);
+    const fg = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), bulbMat);
     fg.position.set(-1.2 + i * 0.56, 2.18 - Math.abs(i) * 0.04, -0.35);
     cafe.add(fg);
   }
@@ -472,29 +534,30 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
     trimMat,
     winMat: bulbMat,
     roofTex: textures.roofNeutral,
+    textures,
   });
   diveHut.position.set(-10.0, 0, 6.0);
   addShadowPad(-10.0, 6.0, 5.4, 4.4);
-  // Wall lifebuoy
+  // Glossy painted lifebuoy
   const wallBuoy = new THREE.Mesh(
-    new THREE.TorusGeometry(0.32, 0.09, 8, 16),
-    new THREE.MeshStandardMaterial({ color: 0xff6b5d, roughness: 0.45 })
+    new THREE.TorusGeometry(0.32, 0.09, 10, 18),
+    new THREE.MeshPhysicalMaterial({ color: 0xff6b5d, roughness: 0.34, clearcoat: 0.55 })
   );
   wallBuoy.position.set(-1.3, 1.65, 1.66);
-  // Colorful surfboard leaning beside entrance
+  // Glossy waxed surfboard leaning beside entrance
   const board = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.22, 1.15, 5, 8),
-    new THREE.MeshStandardMaterial({ color: 0xffd166, roughness: 0.35 })
+    new THREE.CapsuleGeometry(0.22, 1.15, 7, 10),
+    new THREE.MeshPhysicalMaterial({ color: 0xffd166, roughness: 0.2, clearcoat: 0.8, clearcoatRoughness: 0.14 })
   );
   board.scale.set(1, 1, 0.28);
   board.position.set(-1.75, 0.82, 1.72);
   board.rotation.z = -0.18;
   board.castShadow = true;
-  // Scuba tanks
+  // Metallic scuba tanks
   [-0.25, 0.05].forEach((tx, idx) => {
     const tank = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.11, 0.64, 8),
-      new THREE.MeshStandardMaterial({ color: idx === 0 ? 0xffcb42 : 0x52d6d0, metalness: 0.4, roughness: 0.3 })
+      new THREE.CylinderGeometry(0.11, 0.11, 0.64, 10),
+      new THREE.MeshPhysicalMaterial({ color: idx === 0 ? 0xffcb42 : 0x52d6d0, metalness: 0.58, roughness: 0.22, clearcoat: 0.5 })
     );
     tank.position.set(1.65 + tx, 0.32, 1.66);
     diveHut.add(tank);
@@ -509,14 +572,14 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
   diveHut.add(mayaHutHit);
   group.add(diveHut);
 
-  const townPier = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.22, 4.6), trimMat);
+  const townPier = new THREE.Mesh(createBeveledBoxGeometry(2.3, 0.22, 4.6, 0.03), trimMat);
   townPier.position.set(-7.0, -0.02, 9.6);
   townPier.receiveShadow = true;
   townPier.castShadow = true;
   group.add(townPier);
   [-8.0, -6.0].forEach((px) => {
     [8.2, 11.4].forEach((pz) => {
-      const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 1.6, 8), trimMat);
+      const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 1.6, 9), trimMat);
       piling.position.set(px, -0.45, pz);
       group.add(piling);
     });
@@ -525,13 +588,16 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
   const diveBuoy = new THREE.Group();
   diveBuoy.position.set(TOWN_POIS.diveBuoy.x, -0.58, TOWN_POIS.diveBuoy.z);
   const bRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.55, 0.18, 8, 18),
-    new THREE.MeshStandardMaterial({ color: 0x2ec4d9, roughness: 0.35 })
+    new THREE.TorusGeometry(0.55, 0.18, 10, 20),
+    new THREE.MeshPhysicalMaterial({ color: 0x2ec4d9, roughness: 0.26, clearcoat: 0.65 })
   );
   bRing.rotation.x = Math.PI / 2;
-  const bPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.0, 6), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+  const bPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.0, 7), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }));
   bPole.position.y = 0.5;
-  const bFlag = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.34, 0.06), new THREE.MeshStandardMaterial({ color: 0xff6b5d }));
+  const bFlag = new THREE.Mesh(
+    new THREE.BoxGeometry(0.52, 0.34, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0xff6b5d, normalMap: textures.fabricNormal, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.72 })
+  );
   bFlag.position.set(0.28, 0.85, 0);
   diveBuoy.add(bRing, bPole, bFlag);
   const diveHit = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.2, 8), new THREE.MeshBasicMaterial({ visible: false }));
@@ -554,7 +620,7 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
     lampLights.push(lp.light);
   });
 
-  // Lush curving tropical palms framing Kota Karang
+  // Lush curving tropical palms with 3D curved V-ribbed fronds framing Kota Karang
   [
     [-12.2, -6.2, 1.05, 0.3, 0.5],
     [12.4, -5.8, 1.1, 0.32, -2.5],
@@ -563,7 +629,7 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
     [10.8, -0.2, 0.88, 0.26, -1.9],
     [-2.2, 7.1, 0.86, 0.28, 0.9],
   ].forEach(([px, pz, sc, lean, rotY]) => {
-    const palm = createLushPalm(sc, lean, palmLeafMat, palmLeafLightMat);
+    const palm = createLushPalm(sc, lean, palmLeafMat, palmLeafLightMat, textures);
     palm.position.set(px, -0.05, pz);
     palm.rotation.y = rotY;
     group.add(palm);

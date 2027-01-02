@@ -45,7 +45,7 @@ import {
 import { createAnimalRig, type AnimalRig } from './animals';
 import { CozyAudio } from './audio';
 import { createFarmerCharacter, type CharacterRig } from './character';
-import { createTextures, type TextureBundle } from './textures';
+import { createStylizedEnvMap, createTextures, type TextureBundle } from './textures';
 import { TOWN_POIS, buildTownZone, type TownZoneRefs } from './town';
 import {
   PLAZA_BOX_COLLIDERS,
@@ -248,6 +248,8 @@ export class GameEngine {
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0xbfeeff, 0.011);
+    this.scene.environment = createStylizedEnvMap(this.renderer);
+    this.scene.environmentIntensity = 0.72;
 
     this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 160);
     this.camera.position.set(0, 12.5, 17.5);
@@ -258,7 +260,7 @@ export class GameEngine {
     this.sunLight = new THREE.DirectionalLight(0xfff4d6, 1.55);
     this.sunLight.position.set(14, 22, 12);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 2;
     this.sunLight.shadow.camera.far = 70;
     const d = 22;
@@ -266,7 +268,8 @@ export class GameEngine {
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.normalBias = 0.025;
     this.scene.add(this.sunLight);
 
     this.textures = createTextures();
@@ -277,9 +280,9 @@ export class GameEngine {
     this.scene.add(this.plazaZone.group);
     this.beachZone = buildBeachZone(this.textures);
     this.scene.add(this.beachZone.group);
-    this.mineZone = buildMineZone();
+    this.mineZone = buildMineZone(this.textures);
     this.scene.add(this.mineZone.group);
-    this.reefZone = buildReefZone();
+    this.reefZone = buildReefZone(this.textures);
     this.scene.add(this.reefZone.group);
 
     this.homeInterior = buildHomeInterior(this.textures);
@@ -2632,12 +2635,15 @@ export class GameEngine {
     if (!ref) return;
     const mat = ref.tile.material as THREE.MeshStandardMaterial;
     mat.map = plot.tilled ? (plot.watered ? this.textures.soilWet : this.textures.soilDry) : this.textures.soilPlotGrass;
-    mat.roughness = plot.watered ? 0.52 : 0.9;
+    mat.normalMap = plot.tilled ? this.textures.soilNormal : this.textures.grassNormal;
+    mat.normalScale.set(plot.tilled ? 0.72 : 0.35, plot.tilled ? 0.72 : 0.35);
+    mat.roughnessMap = plot.tilled && plot.watered ? this.textures.soilWetRough : null;
+    mat.roughness = plot.watered ? 0.38 : 0.88;
     mat.needsUpdate = true;
 
     while (ref.propGroup.children.length > 0) ref.propGroup.remove(ref.propGroup.children[0]);
     if (plot.obstacle !== 'none') {
-      const obs = buildObstacleMesh(plot.obstacle);
+      const obs = buildObstacleMesh(plot.obstacle, this.textures);
       if (obs) ref.propGroup.add(obs);
     } else if (plot.cropId) {
       ref.propGroup.add(buildCropMesh(plot.cropId, plot.growthDays, plot.ready));
@@ -2649,7 +2655,7 @@ export class GameEngine {
     this.world.forageMeshes.clear();
     for (const f of this.state.forages) {
       if (f.collected) continue;
-      const mesh = buildForageMesh(f.itemId);
+      const mesh = buildForageMesh(f.itemId, this.textures);
       mesh.position.set(f.x, -0.05, f.z);
       mesh.traverse((child) => {
         child.userData = { kind: 'forage', forageId: f.id };
@@ -2663,7 +2669,7 @@ export class GameEngine {
     for (const r of this.animalRigs.values()) this.world.islandGroup.remove(r.root);
     this.animalRigs.clear();
     for (const a of this.state.animals) {
-      const rig = createAnimalRig(a.id, a.kind, a.x, a.z, this.textures.shadowBlob);
+      const rig = createAnimalRig(a.id, a.kind, a.x, a.z, this.textures.shadowBlob, this.textures);
       this.world.islandGroup.add(rig.root);
       this.animalRigs.set(a.id, rig);
     }
@@ -2674,7 +2680,7 @@ export class GameEngine {
     this.mineZone.nodeMeshes.clear();
     for (const n of this.mineNodes) {
       if (n.broken) continue;
-      const mesh = buildMineNodeMesh(n);
+      const mesh = buildMineNodeMesh(n, this.textures);
       this.mineZone.group.add(mesh);
       this.mineZone.nodeMeshes.set(n.id, mesh);
     }
@@ -2746,6 +2752,7 @@ export class GameEngine {
       this.hemiLight.color.set(0xffe8c2);
       this.hemiLight.groundColor.set(0x6b5340);
       this.hemiLight.intensity = 0.95;
+      this.scene.environmentIntensity = 0.48;
       (this.scene.fog as THREE.FogExp2).color.set(0x362b23);
       this.rainPoints.visible = false;
       this.world.seasonParticles.visible = false;
@@ -2761,6 +2768,7 @@ export class GameEngine {
       this.hemiLight.color.set(0x8bb2db);
       this.hemiLight.groundColor.set(0x3c4352);
       this.hemiLight.intensity = 0.95;
+      this.scene.environmentIntensity = 0.36;
       (this.scene.fog as THREE.FogExp2).color.set(0x253042);
       this.rainPoints.visible = false;
       this.world.seasonParticles.visible = false;
@@ -2776,6 +2784,7 @@ export class GameEngine {
       this.hemiLight.color.set(0x7beeff);
       this.hemiLight.groundColor.set(0x1e6c78);
       this.hemiLight.intensity = 1.1;
+      this.scene.environmentIntensity = 0.62;
       (this.scene.fog as THREE.FogExp2).color.set(0x219eb5);
       this.rainPoints.visible = false;
       this.world.seasonParticles.visible = false;
@@ -2796,9 +2805,9 @@ export class GameEngine {
     let hemiGroundHex = 0x7aa95d;
     let grassHex = 0xffffff;
     let sandHex = 0xffffff;
-    let leafHex = 0x3fa84e; // Semi fresh emerald green (leafMats have no texture map!)
-    let waterHex = 0x2ec4d9;
-    let particleHex = 0xffb7ca; // Semi sakura petals
+    let leafHex = 0x3fa84e;
+    let waterHex = 0x2ec8de;
+    let particleHex = 0xffb7ca;
     let particleOpacity = 0.78;
     let particleSize = 0.23;
 
@@ -2811,9 +2820,9 @@ export class GameEngine {
       hemiGroundHex = 0x8cc061;
       grassHex = 0xf4ffcf;
       sandHex = 0xfff4d6;
-      leafHex = 0x329c45; // Panas rich tropical green
+      leafHex = 0x329c45;
       waterHex = 0x1fcce0;
-      particleHex = 0xffe985; // golden sunlit sparkles/pollen
+      particleHex = 0xffe985;
       particleOpacity = 0.62;
       particleSize = 0.19;
     } else if (season === 'Gugur') {
@@ -2825,9 +2834,9 @@ export class GameEngine {
       hemiGroundHex = 0xa88a50;
       grassHex = 0xf2d99b;
       sandHex = 0xfce6bf;
-      leafHex = 0xc97b36; // Gugur warm autumn amber foliage
+      leafHex = 0xc97b36;
       waterHex = 0x3aa3b5;
-      particleHex = 0xff944d; // falling amber autumn leaves
+      particleHex = 0xff944d;
       particleOpacity = 0.85;
       particleSize = 0.26;
     } else if (season === 'Hujan') {
@@ -2839,9 +2848,9 @@ export class GameEngine {
       hemiGroundHex = 0x5c8a6b;
       grassHex = 0xcfe8d5;
       sandHex = 0xe3e8e6;
-      leafHex = 0x3b7a5a; // Hujan cool misty forest-teal
+      leafHex = 0x3b7a5a;
       waterHex = 0x2b95ab;
-      particleHex = 0xc4ecff; // soft misty droplets
+      particleHex = 0xc4ecff;
       particleOpacity = 0.55;
       particleSize = 0.18;
     }
@@ -2851,6 +2860,7 @@ export class GameEngine {
     const sunCol = new THREE.Color(sunHex);
     let sunInt = season === 'Panas' ? 1.72 : season === 'Hujan' ? 1.15 : 1.56;
     let hemiInt = season === 'Hujan' ? 0.82 : 0.92;
+    let envInt = season === 'Panas' ? 0.78 : season === 'Hujan' ? 0.56 : 0.72;
     const fogCol = new THREE.Color(fogHex);
     let lanternInt = 0.18;
     let fireflyOpacity = 0;
@@ -2862,6 +2872,7 @@ export class GameEngine {
       sunCol.lerp(new THREE.Color(0xffa968), t);
       sunInt = THREE.MathUtils.lerp(sunInt, 0.98, t);
       hemiInt = THREE.MathUtils.lerp(hemiInt, 0.6, t);
+      envInt = THREE.MathUtils.lerp(envInt, 0.48, t);
       fogCol.lerp(new THREE.Color(0xf7c19e), t);
       lanternInt = THREE.MathUtils.lerp(0.25, 1.55, t);
       fireflyOpacity = t * 0.7;
@@ -2871,6 +2882,7 @@ export class GameEngine {
       sunCol.set(0x9fb8ff);
       sunInt = 0.44;
       hemiInt = 0.45;
+      envInt = 0.28;
       fogCol.set(0x23375d);
       lanternInt = 2.05;
       fireflyOpacity = 0.92;
@@ -2880,6 +2892,7 @@ export class GameEngine {
       sunCol.lerp(new THREE.Color(0xd7e8f0), 0.7);
       sunInt = 0.92;
       hemiInt = 0.78;
+      envInt = 0.52;
       fogCol.lerp(new THREE.Color(0xa9c3d0), 0.75);
       lanternInt = 0.95;
     }
@@ -2891,6 +2904,7 @@ export class GameEngine {
     this.hemiLight.color.set(hemiSkyHex);
     this.hemiLight.groundColor.set(hemiGroundHex);
     this.hemiLight.intensity = hemiInt;
+    this.scene.environmentIntensity = envInt;
     (this.scene.fog as THREE.FogExp2).color.copy(fogCol);
 
     // Apply seasonal tint to grass, sand, ocean, and foliage in BOTH island & town
@@ -3075,6 +3089,8 @@ export class GameEngine {
     if (this.zone === 'island') {
       this.textures.water.offset.x += dt * 0.035;
       this.textures.water.offset.y += dt * 0.022;
+      this.textures.waterNormal.offset.x -= dt * 0.024;
+      this.textures.waterNormal.offset.y += dt * 0.031;
       this.world.foamRing.scale.setScalar(1 + Math.sin(this.elapsed * 1.4) * 0.018);
       this.world.boat.position.y = -0.68 + Math.sin(this.elapsed * 1.6) * 0.09;
       this.world.palms.forEach((palm, i) => {
@@ -3128,6 +3144,8 @@ export class GameEngine {
     } else if (this.zone === 'town') {
       this.textures.water.offset.x += dt * 0.035;
       this.textures.water.offset.y += dt * 0.022;
+      this.textures.waterNormal.offset.x -= dt * 0.024;
+      this.textures.waterNormal.offset.y += dt * 0.031;
       this.townZone.foamRing.scale.setScalar(1 + Math.sin(this.elapsed * 1.4) * 0.015);
       const isFest = getFestivalForDay(this.state.day) !== null;
       for (const id of NPC_ORDER) {
@@ -3187,6 +3205,8 @@ export class GameEngine {
     } else if (this.zone === 'plaza') {
       this.textures.water.offset.x += dt * 0.03;
       this.textures.water.offset.y += dt * 0.02;
+      this.textures.waterNormal.offset.x -= dt * 0.022;
+      this.textures.waterNormal.offset.y += dt * 0.028;
       this.plazaZone.foamRing.scale.setScalar(1 + Math.sin(this.elapsed * 1.4) * 0.014);
       this.plazaZone.palms.forEach((p, i) => {
         p.rotation.z = Math.sin(this.elapsed * 1.1 + i * 0.9) * 0.03;
@@ -3210,6 +3230,8 @@ export class GameEngine {
     } else if (this.zone === 'beach') {
       this.textures.water.offset.x += dt * 0.042;
       this.textures.water.offset.y += dt * 0.026;
+      this.textures.waterNormal.offset.x -= dt * 0.028;
+      this.textures.waterNormal.offset.y += dt * 0.036;
       this.beachZone.foamRing.scale.setScalar(1 + Math.sin(this.elapsed * 1.6) * 0.016);
       this.beachZone.surfWave.position.z = 2.35 + Math.sin(this.elapsed * 1.7) * 0.42;
       (this.beachZone.surfWave.material as THREE.MeshBasicMaterial).opacity = 0.56 + Math.sin(this.elapsed * 1.7) * 0.2;
