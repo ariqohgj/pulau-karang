@@ -45,6 +45,8 @@ import {
 import { createAnimalRig, type AnimalRig } from './animals';
 import { CozyAudio } from './audio';
 import { createFarmerCharacter, type CharacterRig } from './character';
+import { sharedWindUniform } from './instancing';
+import { PostProcessPipeline, type GradeMood } from './postprocess';
 import { createStylizedEnvMap, createTextures, type TextureBundle } from './textures';
 import { TOWN_POIS, buildTownZone, type TownZoneRefs } from './town';
 import {
@@ -167,6 +169,7 @@ export class GameEngine {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private renderer: THREE.WebGLRenderer;
+  private postProcess: PostProcessPipeline;
   private textures: TextureBundle;
   private world: WorldRefs;
   private townZone: TownZoneRefs;
@@ -244,7 +247,7 @@ export class GameEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.04;
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0xbfeeff, 0.011);
@@ -253,6 +256,7 @@ export class GameEngine {
 
     this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 160);
     this.camera.position.set(0, 12.5, 17.5);
+    this.postProcess = new PostProcessPipeline(this.renderer, this.scene, this.camera);
 
     this.hemiLight = new THREE.HemisphereLight(0xc2f0ff, 0x7aa95d, 0.9);
     this.scene.add(this.hemiLight);
@@ -2757,6 +2761,7 @@ export class GameEngine {
       this.rainPoints.visible = false;
       this.world.seasonParticles.visible = false;
       (this.world.fireflies.material as THREE.PointsMaterial).opacity = 0;
+      this.postProcess.setMood('interior');
       return;
     }
 
@@ -2773,6 +2778,7 @@ export class GameEngine {
       this.rainPoints.visible = false;
       this.world.seasonParticles.visible = false;
       (this.world.fireflies.material as THREE.PointsMaterial).opacity = 0;
+      this.postProcess.setMood('mine');
       return;
     }
 
@@ -2789,6 +2795,7 @@ export class GameEngine {
       this.rainPoints.visible = false;
       this.world.seasonParticles.visible = false;
       (this.world.fireflies.material as THREE.PointsMaterial).opacity = 0;
+      this.postProcess.setMood('reef');
       return;
     }
 
@@ -2864,6 +2871,8 @@ export class GameEngine {
     const fogCol = new THREE.Color(fogHex);
     let lanternInt = 0.18;
     let fireflyOpacity = 0;
+    let mood: GradeMood =
+      season === 'Panas' ? 'panas_day' : season === 'Gugur' ? 'gugur_day' : season === 'Hujan' ? 'hujan_day' : 'semi_day';
 
     if (h >= 16.5 && h < 19.5) {
       const t = (h - 16.5) / 3.0;
@@ -2876,6 +2885,7 @@ export class GameEngine {
       fogCol.lerp(new THREE.Color(0xf7c19e), t);
       lanternInt = THREE.MathUtils.lerp(0.25, 1.55, t);
       fireflyOpacity = t * 0.7;
+      mood = 'sunset';
     } else if (h >= 19.5 || h < 5.5) {
       top.set(0x182b52);
       bottom.set(0x354d7c);
@@ -2886,6 +2896,7 @@ export class GameEngine {
       fogCol.set(0x23375d);
       lanternInt = 2.05;
       fireflyOpacity = 0.92;
+      mood = 'night';
     } else if (rainy) {
       top.lerp(new THREE.Color(0x5d8299), 0.72);
       bottom.lerp(new THREE.Color(0xadc6d1), 0.72);
@@ -2895,7 +2906,10 @@ export class GameEngine {
       envInt = 0.52;
       fogCol.lerp(new THREE.Color(0xa9c3d0), 0.75);
       lanternInt = 0.95;
+      mood = 'hujan_day';
     }
+
+    this.postProcess.setMood(mood);
 
     this.world.skyUniforms.topColor.value.copy(top);
     this.world.skyUniforms.bottomColor.value.copy(bottom);
@@ -2936,7 +2950,7 @@ export class GameEngine {
     this.sunLight.position.set(Math.cos(sunAngle) * 18, Math.max(8, Math.sin(sunAngle) * 24), 12);
 
     for (const light of this.world.lanternLights) light.intensity = lanternInt;
-    for (const bulb of this.world.lanternBulbs) bulb.emissiveIntensity = Math.min(1.6, lanternInt * 0.75 + 0.15);
+    for (const bulb of this.world.lanternBulbs) bulb.emissiveIntensity = Math.min(2.2, lanternInt * 0.95 + 0.2);
     for (const light of this.townZone.lampLights) light.intensity = lanternInt;
     for (const bulb of this.townZone.lampBulbs) bulb.emissiveIntensity = Math.min(1.6, lanternInt * 0.75 + 0.15);
     for (const light of this.plazaZone.lanternLights) light.intensity = Math.max(0.65, lanternInt);
@@ -3450,7 +3464,9 @@ export class GameEngine {
       }
     }
 
-    this.renderer.render(this.scene, this.camera);
+    sharedWindUniform.value = this.elapsed;
+    this.postProcess.update(dt);
+    this.postProcess.render();
   };
 
   private updatePlayerMovement(dt: number): void {
@@ -4201,6 +4217,7 @@ export class GameEngine {
     this.camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.postProcess.setSize(window.innerWidth, window.innerHeight);
   };
 
   private handleKeyDown = (e: KeyboardEvent): void => {

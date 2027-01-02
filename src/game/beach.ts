@@ -9,6 +9,7 @@ import {
   makeCartoonStoneMat,
 } from './meshKit';
 import type { BoxCollider, CircleCollider } from './collision';
+import { createInstancedMeadow, createInstancedShorePebbles } from './instancing';
 import type { TextureBundle } from './textures';
 import type { NpcId } from './types';
 
@@ -387,6 +388,45 @@ export function buildBeachZone(textures: TextureBundle): BeachZoneRefs {
     group.add(p);
     palms.push(p);
   });
+
+  // GPU Instanced coastal dune grass tufts & scattered beach pebbles/shells
+  const duneGrass = createInstancedMeadow({
+    seed: 4041,
+    grassCount: 85,
+    flowerCount: 18,
+    rx: 12.2,
+    rz: 2.2,
+    centerZ: -6.4,
+    y: 0.0,
+    excludeBoxes: [
+      { minX: -2.4, maxX: 2.4, minZ: -9.5, maxZ: -5.2 },
+      { minX: 6.2, maxX: 11.2, minZ: -6.2, maxZ: -2.5 },
+    ],
+    excludeCircles: [],
+    textures,
+  });
+  group.add(duneGrass.group);
+  leafMats.push(duneGrass.grassMat);
+
+  group.add(
+    createInstancedShorePebbles({
+      seed: 4127,
+      count: 84,
+      innerRx: 2.5,
+      innerRz: 0.8,
+      outerRx: 12.4,
+      outerRz: 4.5,
+      centerZ: -2.4,
+      y: -0.02,
+      excludeBoxes: [
+        { minX: -2.4, maxX: 2.4, minZ: -9.5, maxZ: 4.6 },
+        { minX: 4.6, maxX: 7.2, minZ: -2.0, maxZ: 0.6 },
+        { minX: 6.2, maxX: 11.2, minZ: -5.8, maxZ: -2.5 },
+        { minX: -7.8, maxX: -4.4, minZ: -1.6, maxZ: 0.2 },
+      ],
+      textures,
+    })
+  );
 
   // Villagers cheering on the beach during Festival Renang & Balap Perahu!
   const sari = createShopkeeperSari(textures.shadowBlob);

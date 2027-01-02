@@ -13,6 +13,11 @@ import {
   makeCartoonStoneMat,
 } from './meshKit';
 import type { BoxCollider, CircleCollider } from './collision';
+import {
+  createInstancedBuntingFlags,
+  createInstancedMeadow,
+  createInstancedShorePebbles,
+} from './instancing';
 import type { TextureBundle } from './textures';
 import type { NpcId } from './types';
 
@@ -377,26 +382,60 @@ export function buildPlazaZone(textures: TextureBundle): PlazaZoneRefs {
     lanternLights.push(light);
   });
 
-  // Festive crisscrossing bunting banner & glowing lanterns
+  // Festive crisscrossing bunting banner (single InstancedMesh draw call!)
   const festivalBanner = new THREE.Group();
   const flagCols = [0xff6b6b, 0xffd93d, 0x6bcb77, 0x4d96ff, 0xff9f43];
+  const plazaFlags: { x: number; y: number; z: number; colorHex: number }[] = [];
   for (let i = 0; i < 9; i++) {
     const t = i / 8;
-    const flagA = new THREE.Mesh(
-      new THREE.ConeGeometry(0.26, 0.5, 3),
-      new THREE.MeshStandardMaterial({ color: flagCols[i % flagCols.length] })
+    const fy = 3.35 - Math.sin(t * Math.PI) * 0.42;
+    const fz = THREE.MathUtils.lerp(-2.2, 3.4, t);
+    plazaFlags.push(
+      { x: THREE.MathUtils.lerp(-4.6, 4.6, t), y: fy, z: fz, colorHex: flagCols[i % flagCols.length] },
+      { x: THREE.MathUtils.lerp(4.6, -4.6, t), y: fy, z: fz, colorHex: flagCols[(i + 2) % flagCols.length] }
     );
-    flagA.rotation.z = Math.PI;
-    flagA.position.set(THREE.MathUtils.lerp(-4.6, 4.6, t), 3.35 - Math.sin(t * Math.PI) * 0.42, THREE.MathUtils.lerp(-2.2, 3.4, t));
-    const flagB = new THREE.Mesh(
-      new THREE.ConeGeometry(0.26, 0.5, 3),
-      new THREE.MeshStandardMaterial({ color: flagCols[(i + 2) % flagCols.length] })
-    );
-    flagB.rotation.z = Math.PI;
-    flagB.position.set(THREE.MathUtils.lerp(4.6, -4.6, t), 3.35 - Math.sin(t * Math.PI) * 0.42, THREE.MathUtils.lerp(-2.2, 3.4, t));
-    festivalBanner.add(flagA, flagB);
   }
+  festivalBanner.add(createInstancedBuntingFlags(plazaFlags));
   group.add(festivalBanner);
+
+  // GPU Instanced swaying grass tufts, festive wildflowers & coastal pebbles
+  const plazaMeadow = createInstancedMeadow({
+    seed: 3033,
+    grassCount: 175,
+    flowerCount: 46,
+    rx: 11.4,
+    rz: 8.2,
+    y: 0.02,
+    excludeBoxes: [
+      { minX: -4.8, maxX: 4.8, minZ: -8.2, maxZ: -4.1 }, // Stage
+      { minX: -12.4, maxX: 0.2, minZ: -0.9, maxZ: 2.5 }, // West road
+      { minX: -2.4, maxX: 2.4, minZ: -5.4, maxZ: 0.4 }, // Stage path
+      { minX: -9.4, maxX: -5.5, minZ: -3.6, maxZ: -0.8 }, // Stalls
+      { minX: -9.4, maxX: -5.5, minZ: 2.7, maxZ: 5.6 },
+      { minX: 5.5, maxX: 9.4, minZ: -3.6, maxZ: -0.8 },
+      { minX: 5.5, maxX: 9.4, minZ: 2.7, maxZ: 5.6 },
+      { minX: -5.6, maxX: -2.8, minZ: 0.9, maxZ: 2.9 }, // Picnic blankets
+      { minX: 2.8, maxX: 5.6, minZ: 0.9, maxZ: 2.9 },
+    ],
+    excludeCircles: [{ x: 0, z: 0.6, r: 5.5 }],
+    textures,
+  });
+  group.add(plazaMeadow.group);
+  leafMats.push(plazaMeadow.grassMat);
+
+  group.add(
+    createInstancedShorePebbles({
+      seed: 3119,
+      count: 52,
+      innerRx: 12.1,
+      innerRz: 8.9,
+      outerRx: 13.1,
+      outerRz: 9.8,
+      y: -0.25,
+      excludeBoxes: [{ minX: -14.5, maxX: -10.4, minZ: -1.2, maxZ: 2.8 }],
+      textures,
+    })
+  );
 
   // Corner lush swaying palms with 3D curved V-ribbed fronds & colorful flowerbeds
   [

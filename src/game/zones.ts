@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createBeveledBoxGeometry, createOrganicRockGeometry, makeCartoonStoneMat } from './meshKit';
+import { createInstancedMineCrystals, createInstancedReefPolyps } from './instancing';
 import type { TextureBundle } from './textures';
 import type { MineNodeState, ReefNodeState } from './types';
 
@@ -253,6 +254,9 @@ export function buildMineZone(textures?: TextureBundle): MineZoneRefs {
     torches.push(light);
   });
 
+  // Instanced glowing crystal shards lining the cavern walls (1 draw call, triggers HDR Bloom!)
+  group.add(createInstancedMineCrystals(44, 909));
+
   return { group, nodeMeshes: new Map(), torches, crystals };
 }
 
@@ -300,7 +304,7 @@ export function buildReefNodeMesh(node: ReefNodeState): THREE.Group {
       new THREE.MeshPhysicalMaterial({
         color: 0xffffff,
         emissive: 0x70e4ff,
-        emissiveIntensity: 0.35,
+        emissiveIntensity: 0.95,
         roughness: 0.08,
         metalness: 0.16,
         clearcoat: 1.0,
@@ -374,7 +378,7 @@ export function buildReefZone(textures?: TextureBundle): ReefZoneRefs {
     const mat = new THREE.MeshPhysicalMaterial({
       color: coralColors[i % coralColors.length],
       emissive: coralColors[i % coralColors.length],
-      emissiveIntensity: 0.1,
+      emissiveIntensity: 0.14,
       normalMap: textures?.stoneNormal ?? null,
       normalScale: new THREE.Vector2(0.45, 0.45),
       roughness: 0.56,
@@ -388,6 +392,9 @@ export function buildReefZone(textures?: TextureBundle): ReefZoneRefs {
     coral.position.set(Math.cos(a) * dist, i % 2 === 0 ? 0.55 : 0.9, Math.sin(a) * dist);
     group.add(coral);
   }
+
+  // Instanced bioluminescent coral polyps lining the reef rim (1 draw call!)
+  group.add(createInstancedReefPolyps(60, 707));
 
   // Swaying kelp forest
   const kelpBlades: THREE.Mesh[] = [];

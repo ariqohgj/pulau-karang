@@ -14,6 +14,12 @@ import {
   makeCartoonRoofMat,
   makeCartoonStoneMat,
 } from './meshKit';
+import {
+  createInstancedBuntingFlags,
+  createInstancedMeadow,
+  createInstancedPlotBorders,
+  createInstancedShorePebbles,
+} from './instancing';
 import type { TextureBundle } from './textures';
 import type { CropId, DecorationId, PlotObstacle, PlotState } from './types';
 
@@ -40,7 +46,7 @@ export interface WorldRefs {
   smokePuffs: { mesh: THREE.Mesh; t: number }[];
   lanternLights: THREE.PointLight[];
   lanternBulbs: THREE.MeshStandardMaterial[];
-  plotMeshes: Map<string, { tile: THREE.Mesh; border: THREE.Mesh; propGroup: THREE.Group; hitBox: THREE.Mesh }>;
+  plotMeshes: Map<string, { tile: THREE.Mesh; propGroup: THREE.Group; hitBox: THREE.Mesh }>;
   forageMeshes: Map<string, THREE.Group>;
   decorationGroup: THREE.Group;
   festivalGroup: THREE.Group;
@@ -663,11 +669,10 @@ export function buildIslandWorld(
     islandGroup.add(post);
   });
 
-  // 4. Interactive Farm Plot Tiles (tactile furrowed soilNormal + glossy wet soilRoughness!)
-  const plotMeshes = new Map<string, { tile: THREE.Mesh; border: THREE.Mesh; propGroup: THREE.Group; hitBox: THREE.Mesh }>();
+  // 4. Interactive Farm Plot Tiles (tactile furrowed soilNormal + glossy wet soilRoughness + single InstancedMesh for all 48 plot borders!)
+  const plotMeshes = new Map<string, { tile: THREE.Mesh; propGroup: THREE.Group; hitBox: THREE.Mesh }>();
   const tileGeo = new THREE.BoxGeometry(TILE_SIZE - 0.1, 0.1, TILE_SIZE - 0.1);
-  const borderGeo = new THREE.BoxGeometry(TILE_SIZE - 0.04, 0.05, TILE_SIZE - 0.04);
-  const borderMat = new THREE.MeshStandardMaterial({ color: 0x62aa4f, roughness: 0.9 });
+  islandGroup.add(createInstancedPlotBorders(initialPlots));
 
   for (const p of initialPlots) {
     const pos = gridToWorld(p.gx, p.gz);
@@ -685,11 +690,6 @@ export function buildIslandWorld(
     tile.receiveShadow = true;
     islandGroup.add(tile);
 
-    const border = new THREE.Mesh(borderGeo, borderMat);
-    border.position.set(pos.x, 0.015, pos.z);
-    border.receiveShadow = true;
-    islandGroup.add(border);
-
     const propGroup = new THREE.Group();
     propGroup.position.set(pos.x, 0.08, pos.z);
     islandGroup.add(propGroup);
@@ -702,7 +702,7 @@ export function buildIslandWorld(
     hitBox.userData = { kind: 'plot', gx: p.gx, gz: p.gz };
     islandGroup.add(hitBox);
 
-    plotMeshes.set(key, { tile, border, propGroup, hitBox });
+    plotMeshes.set(key, { tile, propGroup, hitBox });
   }
 
   // 5. Upgradeable Cozy Cottage (Lv.1 / Lv.2 / Lv.3 — stucco plaster PBR, glazed terracotta roof, turned columns!)
@@ -1212,21 +1212,65 @@ export function buildIslandWorld(
   const decorationGroup = new THREE.Group();
   islandGroup.add(decorationGroup);
 
-  // 13. Festival Bunting & Floating Sea Lanterns (shown on Day 7 / 14!)
+  // 13. Festival Bunting & Floating Sea Lanterns (single InstancedMesh for flags!)
   const festivalGroup = new THREE.Group();
   festivalGroup.visible = false;
   islandGroup.add(festivalGroup);
   const flagColors = [0xff6b6b, 0xffd93d, 0x6bcb77, 0x4d96ff, 0xff9f43];
-  for (let i = 0; i < 11; i++) {
+  const farmFlags = Array.from({ length: 11 }, (_, i) => {
     const t = (i / 10) * 2 - 1;
-    const flag = new THREE.Mesh(
-      new THREE.ConeGeometry(0.28, 0.55, 3),
-      new THREE.MeshStandardMaterial({ color: flagColors[i % flagColors.length], roughness: 0.5 })
-    );
-    flag.rotation.z = Math.PI;
-    flag.position.set(t * 5.8, 3.1 - Math.cos(t * 1.1) * 0.4, -2.1);
-    festivalGroup.add(flag);
-  }
+    return {
+      x: t * 5.8,
+      y: 3.1 - Math.cos(t * 1.1) * 0.4,
+      z: -2.1,
+      colorHex: flagColors[i % flagColors.length],
+    };
+  });
+  festivalGroup.add(createInstancedBuntingFlags(farmFlags));
+
+  // GPU Instanced swaying grass meadow, colorful wildflowers & coastal shoreline pebbles
+  const farmMeadow = createInstancedMeadow({
+    seed: 1019,
+    grassCount: 230,
+    flowerCount: 52,
+    rx: 14.6,
+    rz: 10.6,
+    centerZ: -1.2,
+    y: 0.02,
+    excludeBoxes: [
+      { minX: -farmW / 2 - 0.65, maxX: farmW / 2 + 0.65, minZ: farmCenterZ - farmD / 2 - 0.65, maxZ: farmCenterZ + farmD / 2 + 0.65 }, // Farm garden
+      { minX: -4.8, maxX: 4.8, minZ: -11.4, maxZ: -4.4 }, // House & porch
+      { minX: -14.8, maxX: -8.2, minZ: -3.2, maxZ: 5.0 }, // Barn & grazing pasture
+      { minX: -1.2, maxX: 1.2, minZ: -5.8, maxZ: 10.8 }, // Central stepping path
+      { minX: 7.4, maxX: 15.8, minZ: -0.6, maxZ: 2.6 }, // East bridge path
+    ],
+    excludeCircles: [
+      { x: POIS.well.x, z: POIS.well.z, r: 1.85 },
+      { x: POIS.shippingBin.x, z: POIS.shippingBin.z, r: 1.45 },
+      { x: -9.6, z: -7.0, r: 1.9 },
+    ],
+    textures,
+  });
+  islandGroup.add(farmMeadow.group);
+  leafMats.push(farmMeadow.grassMat);
+
+  islandGroup.add(
+    createInstancedShorePebbles({
+      seed: 1123,
+      count: 74,
+      innerRx: 15.4,
+      innerRz: 11.4,
+      outerRx: 17.6,
+      outerRz: 14.2,
+      centerZ: 0.2,
+      y: -0.16,
+      excludeBoxes: [
+        { minX: 11.6, maxX: 18.8, minZ: -1.2, maxZ: 3.2 }, // East bridge
+        { minX: -2.2, maxX: 2.2, minZ: 9.6, maxZ: 17.5 }, // South pier
+      ],
+      textures,
+    })
+  );
   const festivalLanterns: THREE.Group[] = [];
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;

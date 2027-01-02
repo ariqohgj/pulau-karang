@@ -14,6 +14,11 @@ import {
   createTownHouse,
   makeCartoonStoneMat,
 } from './meshKit';
+import {
+  createInstancedBuntingFlags,
+  createInstancedMeadow,
+  createInstancedShorePebbles,
+} from './instancing';
 import type { TextureBundle } from './textures';
 
 export const TOWN_POIS = {
@@ -649,21 +654,65 @@ export function buildTownZone(textures: TextureBundle): TownZoneRefs {
   // Sculpted wooden benches with iron legs & backrests
   group.add(createBench(trimMat, -2.6, 4.1), createBench(trimMat, 2.6, 4.1));
 
-  // Festival bunting inside Alun-alun Karang
+  // Festival bunting inside Alun-alun Karang (single InstancedMesh draw call!)
   const festivalGroup = new THREE.Group();
   festivalGroup.visible = false;
   const flagColors = [0xff6b6b, 0xffd93d, 0x6bcb77, 0x4d96ff, 0xff9f43];
-  for (let i = 0; i < 11; i++) {
+  const townFlags = Array.from({ length: 11 }, (_, i) => {
     const t = (i / 10) * 2 - 1;
-    const flag = new THREE.Mesh(
-      new THREE.ConeGeometry(0.28, 0.55, 3),
-      new THREE.MeshStandardMaterial({ color: flagColors[i % flagColors.length] })
-    );
-    flag.rotation.z = Math.PI;
-    flag.position.set(t * 5.2, 3.2 - Math.cos(t * 1.1) * 0.4, -1.2);
-    festivalGroup.add(flag);
-  }
+    return {
+      x: t * 5.2,
+      y: 3.2 - Math.cos(t * 1.1) * 0.4,
+      z: -1.2,
+      colorHex: flagColors[i % flagColors.length],
+    };
+  });
+  festivalGroup.add(createInstancedBuntingFlags(townFlags));
   group.add(festivalGroup);
+
+  // GPU Instanced swaying grass tufts, tropical wildflowers & shoreline pebbles
+  const townMeadow = createInstancedMeadow({
+    seed: 2027,
+    grassCount: 210,
+    flowerCount: 44,
+    rx: 13.0,
+    rz: 8.7,
+    centerZ: -1.0,
+    y: 0.02,
+    excludeBoxes: [
+      { minX: -6.4, maxX: 6.4, minZ: -4.4, maxZ: 5.5 }, // Central cobblestone plaza
+      { minX: -14.2, maxX: 14.2, minZ: -0.7, maxZ: 2.7 }, // E-W avenue
+      { minX: -2.0, maxX: 2.0, minZ: -10.5, maxZ: 10.5 }, // N-S avenue
+      { minX: -10.4, maxX: -3.2, minZ: -8.2, maxZ: -2.6 }, // Toko Sari
+      { minX: 3.6, maxX: 10.8, minZ: -8.2, maxZ: -2.6 }, // Bengkel Budi
+      { minX: -3.8, maxX: 3.8, minZ: -10.8, maxZ: -6.8 }, // Mine arch
+      { minX: 2.4, maxX: 10.2, minZ: 2.8, maxZ: 8.4 }, // Kafe Kelapa
+      { minX: -12.6, maxX: -5.4, minZ: 3.6, maxZ: 9.2 }, // Balai Selam & pier
+    ],
+    excludeCircles: [],
+    textures,
+  });
+  group.add(townMeadow.group);
+  leafMats.push(townMeadow.grassMat);
+
+  group.add(
+    createInstancedShorePebbles({
+      seed: 2111,
+      count: 68,
+      innerRx: 13.9,
+      innerRz: 9.5,
+      outerRx: 15.2,
+      outerRz: 10.7,
+      centerZ: -0.6,
+      y: -0.25,
+      excludeBoxes: [
+        { minX: -16.5, maxX: -11.8, minZ: -1.2, maxZ: 3.2 },
+        { minX: 11.8, maxX: 16.5, minZ: -1.2, maxZ: 3.2 },
+        { minX: -2.4, maxX: 2.4, minZ: 7.8, maxZ: 12.2 },
+      ],
+      textures,
+    })
+  );
 
   const dewi = createNpcCharacter('dewi', textures.shadowBlob);
   dewi.root.position.set(-4.4, 0, -2.1);
